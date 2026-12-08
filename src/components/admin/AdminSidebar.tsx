@@ -1,6 +1,7 @@
 "use client";
 import { useRouter, usePathname } from "next/navigation";
 import { useAuth } from "@/contexts/AuthContext";
+import { LogOut } from "lucide-react";
 
 const NAV_ITEMS = [
   { id: "overview",       label: "Overview"          },
@@ -13,7 +14,7 @@ const NAV_ITEMS = [
 export function AdminSidebar() {
   const router   = useRouter();
   const pathname = usePathname();
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
 
   const currentScreen = pathname.split("/").pop() ?? "overview";
 
@@ -98,7 +99,7 @@ export function AdminSidebar() {
           }}>
             {initials}
           </div>
-          <div style={{ minWidth: 0 }}>
+          <div style={{ minWidth: 0, flex: 1 }}>
             <div style={{
               fontSize: 12, fontWeight: 600, color: "#FFFFFF",
               whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis",
@@ -114,6 +115,34 @@ export function AdminSidebar() {
               </div>
             )}
           </div>
+          <button
+            onClick={logout}
+            aria-label="Log out"
+            title="Log out"
+            style={{
+              background: "none",
+              border: "none",
+              cursor: "pointer",
+              padding: 6,
+              borderRadius: 6,
+              color: "rgba(255,255,255,0.45)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flexShrink: 0,
+              transition: "color 0.15s, background-color 0.15s",
+            }}
+            onMouseEnter={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.color = "#FFFFFF";
+              (e.currentTarget as HTMLButtonElement).style.backgroundColor = "rgba(255,255,255,0.08)";
+            }}
+            onMouseLeave={(e) => {
+              (e.currentTarget as HTMLButtonElement).style.color = "rgba(255,255,255,0.45)";
+              (e.currentTarget as HTMLButtonElement).style.backgroundColor = "transparent";
+            }}
+          >
+            <LogOut size={15} />
+          </button>
         </div>
       </div>
     </aside>
