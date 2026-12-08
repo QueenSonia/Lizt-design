@@ -23,12 +23,14 @@ interface EndTenancyModalProps {
   onConfirm: (data: EndTenancyData) => void;
   tenantName?: string;
   propertyName?: string;
+  leaseEndDate?: string;
 }
 
 interface EndTenancyData {
   reason: string;
   notes: string;
   effectiveDate: string;
+  moveOutDate: string;
 }
 
 const endTenancyReasons = [
@@ -38,65 +40,63 @@ const endTenancyReasons = [
   "Other",
 ];
 
+const EMPTY_FORM: EndTenancyData = {
+  reason: "",
+  notes: "",
+  effectiveDate: "",
+  moveOutDate: "",
+};
+
 export function EndTenancyModal({
   isOpen,
   onClose,
   onConfirm,
   tenantName = "Unknown Tenant",
   propertyName = "Unknown Property",
+  leaseEndDate,
 }: EndTenancyModalProps) {
-  const [formData, setFormData] = useState<EndTenancyData>({
-    reason: "",
-    notes: "",
-    effectiveDate: "",
-  });
+  const [formData, setFormData] = useState<EndTenancyData>(EMPTY_FORM);
+  const [errors, setErrors] = useState({ reason: "", moveOutDate: "" });
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Reset form when modal opens/closes
   const handleOpenChange = (open: boolean) => {
     if (!open) {
-      setFormData({
-        reason: "",
-        notes: "",
-        effectiveDate: "",
-      });
+      setFormData(EMPTY_FORM);
+      setErrors({ reason: "", moveOutDate: "" });
       setIsSubmitting(false);
       onClose();
     }
   };
 
   const handleInputChange = (field: keyof EndTenancyData, value: string) => {
-    setFormData((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    setFormData((prev) => ({ ...prev, [field]: value }));
+    if (field === "reason" || field === "moveOutDate") {
+      setErrors((prev) => ({ ...prev, [field]: "" }));
+    }
   };
 
-  const validateForm = () => {
-    if (!formData.reason) {
-      toast.error("Please select a reason for ending the tenancy");
-      return false;
-    }
-    return true;
+  const validate = () => {
+    const next = { reason: "", moveOutDate: "" };
+    if (!formData.reason) next.reason = "Please select a reason";
+    if (!formData.moveOutDate) next.moveOutDate = "Please enter a move-out date";
+    setErrors(next);
+    return !next.reason && !next.moveOutDate;
   };
+
+  const isHoldover = (() => {
+    if (!formData.moveOutDate || !leaseEndDate) return false;
+    return new Date(formData.moveOutDate) > new Date(leaseEndDate);
+  })();
 
   const handleConfirm = async () => {
-    if (!validateForm()) return;
-
+    if (!validate()) return;
     setIsSubmitting(true);
-
     try {
-      // Simulate API call
       await new Promise((resolve) => setTimeout(resolve, 1000));
-
-      // Add today's date in YYYY-MM-DD format
-      const today = new Date().toISOString().split("T")[0];
-      const dataWithDate = {
+      onConfirm({
         ...formData,
-        effectiveDate: today,
-      };
-
-      onConfirm(dataWithDate);
+        effectiveDate: new Date().toISOString().split("T")[0],
+      });
       toast.success("Tenancy ended successfully.");
       handleOpenChange(false);
     } catch {
@@ -109,29 +109,18 @@ export function EndTenancyModal({
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
       <DialogContent className="max-w-lg bg-white rounded-xl shadow-xl border border-slate-200">
-        <DialogHeader className="space-y-4 pb-6 border-b border-slate-100">
-          <div className="flex items-center space-x-3">
-            <div>
-              <DialogTitle className="text-xl text-slate-900">
-                End Tenancy
-              </DialogTitle>
-              <DialogDescription className="text-slate-600 mt-1">
-                {tenantName} • {propertyName}
-              </DialogDescription>
-            </div>
-          </div>
-          <DialogDescription className="text-slate-600 leading-relaxed">
-            Are you sure you want to end this tenancy? This action will end the
-            tenancy immediately.
+        <DialogHeader className="pb-5 border-b border-slate-100">
+          <DialogTitle className="text-xl text-slate-900">End Tenancy</DialogTitle>
+          <DialogDescription className="text-slate-500 mt-1">
+            {tenantName} • {propertyName}
           </DialogDescription>
         </DialogHeader>
 
-        {/* Form Section */}
-        <div className="space-y-6 py-6">
-          {/* Reason Dropdown */}
-          <div className="space-y-2">
+        <div className="space-y-5 py-5">
+          {/* Reason */}
+          <div className="space-y-1.5">
             <Label className="text-sm font-medium text-slate-700">
-              Reason for ending tenancy <span className="text-red-500">*</span>
+              Reason <span className="text-red-500">*</span>
             </Label>
             <Select
               value={formData.reason}
@@ -148,23 +137,72 @@ export function EndTenancyModal({
                 ))}
               </SelectContent>
             </Select>
+            {errors.reason && (
+              <p className="text-xs text-red-500">{errors.reason}</p>
+            )}
+          </div>
+
+          {/* Move-out date */}
+          <div className="space-y-1.5">
+            <Label className="text-sm font-medium text-slate-700">
+              Move-out date <span className="text-red-500">*</span>
+            </Label>
+            {leaseEndDate && (
+              <p className="text-xs text-slate-400">
+                Lease ends {new Date(leaseEndDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+              </p>
+            )}
+            <input
+              type="date"
+              value={formData.moveOutDate}
+              onChange={(e) => handleInputChange("moveOutDate", e.target.value)}
+              style={{
+                width: "100%",
+                height: 40,
+                padding: "0 12px",
+                fontSize: 14,
+                border: `1px solid ${errors.moveOutDate ? "#ef4444" : "#cbd5e1"}`,
+                borderRadius: 8,
+                outline: "none",
+                color: formData.moveOutDate ? "#0f172a" : "#94a3b8",
+                backgroundColor: "#fff",
+              }}
+              onFocus={(e) => { e.currentTarget.style.borderColor = "#f97316"; }}
+              onBlur={(e) => { e.currentTarget.style.borderColor = errors.moveOutDate ? "#ef4444" : "#cbd5e1"; }}
+            />
+            {errors.moveOutDate && (
+              <p className="text-xs text-red-500">{errors.moveOutDate}</p>
+            )}
+            {isHoldover && (
+              <div style={{
+                marginTop: 6,
+                padding: "7px 10px",
+                backgroundColor: "#fef9f0",
+                border: "1px solid #fed7aa",
+                borderRadius: 7,
+                fontSize: 12,
+                color: "#92400e",
+                lineHeight: 1.5,
+              }}>
+                Move-out is after the lease end date. Daily holdover charges will apply from the day after lease expiry until the tenant vacates.
+              </div>
+            )}
           </div>
         </div>
 
-        {/* Action Buttons */}
-        <div className="flex items-center justify-end space-x-3 pt-6 border-t border-slate-100">
+        <div className="flex items-center justify-end gap-3 pt-5 border-t border-slate-100">
           <Button
             variant="outline"
             onClick={() => handleOpenChange(false)}
             disabled={isSubmitting}
-            className="border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300 transition-colors"
+            className="border-slate-200 text-slate-600 hover:bg-slate-50"
           >
             Cancel
           </Button>
           <Button
             onClick={handleConfirm}
             disabled={isSubmitting}
-            className="bg-red-600 hover:bg-red-700 text-white border-0 shadow-sm hover:shadow-md transition-all duration-200 disabled:opacity-50 disabled:cursor-not-allowed"
+            className="bg-red-600 hover:bg-red-700 text-white border-0"
           >
             {isSubmitting ? (
               <>

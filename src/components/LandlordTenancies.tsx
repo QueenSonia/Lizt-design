@@ -1977,6 +1977,7 @@ function TenancyDetailScreen({
         onConfirm={() => { setShowEndTenancyModal(false); toast.success("Tenancy ended."); }}
         tenantName={tenancy.tenantName}
         propertyName={tenancy.propertyName}
+        leaseEndDate={tenancy.endDate}
       />
 
       {/* Renew Tenancy Screen */}

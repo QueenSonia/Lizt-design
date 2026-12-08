@@ -2734,6 +2734,7 @@ export default function LandlordPropertyDetail({
           onConfirm={confirmEndTenancy}
           tenantName={propertyData.currentTenant.name}
           propertyName={propertyData.name}
+          leaseEndDate={propertyData.rentExpiryDate ?? undefined}
         />
       )}
 
