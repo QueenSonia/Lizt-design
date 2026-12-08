@@ -1728,17 +1728,14 @@ function TenancyDetailScreen({
               </div>
             </div>
 
-            {/* Fees */}
+            {/* Refundable Fees */}
             {isHoldover && localFees.some((f) => f.refundable) && (
               <div className="mb-8 pt-6 border-t border-gray-100">
-                <p className="text-xl font-bold text-gray-900 mb-4">Fees</p>
+                <p className="text-xl font-bold text-gray-900 mb-4">Refundable Fees</p>
                 <div className="space-y-1">
                   {localFees.filter((f) => f.refundable).map((f) => (
                     <div key={f.id} className="flex justify-between text-sm items-center">
-                      <span className="text-gray-700">
-                        {f.name}
-                        <span className="ml-2 text-xs text-gray-400">(Refundable)</span>
-                      </span>
+                      <span className="text-gray-700">{f.name}</span>
                       <span className="text-gray-900">{fmtCurrency(f.amount)}</span>
                     </div>
                   ))}
