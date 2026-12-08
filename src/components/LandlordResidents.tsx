@@ -15,7 +15,16 @@ import {
   Resident,
   MOCK_BUILDINGS,
   MOCK_RESIDENTS,
+  MOCK_CURRENT_DATE,
 } from "@/lib/residentMockData";
+
+function isResidentHoldover(r: Resident): boolean {
+  if (!r.leaseEndDate || !r.moveOutDate) return false;
+  const today = new Date(MOCK_CURRENT_DATE);
+  const leaseEnd = new Date(r.leaseEndDate);
+  const moveOut = new Date(r.moveOutDate);
+  return moveOut > leaseEnd && today > leaseEnd && today <= moveOut;
+}
 
 // ── Building Select ───────────────────────────────────────────────────────────
 
@@ -167,20 +176,21 @@ export default function LandlordResidents({ onMenuClick, isMobile }: LandlordRes
   const [residents, setResidents] = useState<Resident[]>(MOCK_RESIDENTS);
   const [buildings, setBuildings] = useState<Building[]>(MOCK_BUILDINGS);
   const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<"all" | "holdover">("all");
 
   const { ref: tableScrollRef, scrolled: tableScrolled, onScroll: handleTableScroll } =
     useTableScrollShadow<HTMLDivElement>();
 
-  const filtered = useMemo(
-    () =>
-      residents.filter(
-        (r) =>
-          r.name.toLowerCase().includes(search.toLowerCase()) ||
-          r.building.toLowerCase().includes(search.toLowerCase()) ||
-          r.phone.includes(search)
-      ),
-    [residents, search]
-  );
+  const filtered = useMemo(() => {
+    let result = residents.filter(
+      (r) =>
+        r.name.toLowerCase().includes(search.toLowerCase()) ||
+        r.building.toLowerCase().includes(search.toLowerCase()) ||
+        r.phone.includes(search)
+    );
+    if (statusFilter === "holdover") result = result.filter(isResidentHoldover);
+    return result;
+  }, [residents, search, statusFilter]);
 
   // ── Modal state ─────────────────────────────────────────────────────────────
   const [addOpen, setAddOpen] = useState(false);
@@ -332,7 +342,7 @@ export default function LandlordResidents({ onMenuClick, isMobile }: LandlordRes
         <div className="border-t border-gray-200 mx-4 lg:mx-8" />
 
         {/* Search row */}
-        <div className="px-4 lg:px-8 py-4 flex items-center gap-2">
+        <div className="px-4 lg:px-8 py-4 flex items-center gap-2 flex-wrap">
           <div className="relative w-72 max-w-full">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
             <Input
@@ -349,6 +359,28 @@ export default function LandlordResidents({ onMenuClick, isMobile }: LandlordRes
                 <X className="w-3.5 h-3.5" />
               </button>
             )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              onClick={() => setStatusFilter("all")}
+              className={`h-9 px-3 text-sm rounded-lg border transition-colors ${
+                statusFilter === "all"
+                  ? "border-[#FF5000] bg-orange-50 text-[#FF5000] font-medium"
+                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              All
+            </button>
+            <button
+              onClick={() => setStatusFilter("holdover")}
+              className={`h-9 px-3 text-sm rounded-lg border transition-colors ${
+                statusFilter === "holdover"
+                  ? "border-[#FF5000] bg-orange-50 text-[#FF5000] font-medium"
+                  : "border-gray-200 text-gray-600 hover:bg-gray-50"
+              }`}
+            >
+              Holdover
+            </button>
           </div>
         </div>
       </div>
@@ -400,7 +432,14 @@ export default function LandlordResidents({ onMenuClick, isMobile }: LandlordRes
                           className="bg-white hover:bg-gray-50 cursor-pointer transition-colors"
                         >
                           <td className="px-6 py-4">
-                            <p className="font-medium text-gray-900">{r.name}</p>
+                            <div className="flex items-center gap-2">
+                              <p className="font-medium text-gray-900">{r.name}</p>
+                              {isResidentHoldover(r) && (
+                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 shrink-0">
+                                  Holdover
+                                </span>
+                              )}
+                            </div>
                           </td>
                           <td className="px-4 py-4 text-gray-600">{r.phone}</td>
                           <td className="px-4 py-4 text-gray-700">{r.building}</td>
@@ -422,7 +461,14 @@ export default function LandlordResidents({ onMenuClick, isMobile }: LandlordRes
                     className="px-4 py-4 active:bg-gray-50 cursor-pointer"
                   >
                     <div className="flex items-start justify-between gap-3 mb-2">
-                      <p className="font-medium text-gray-900">{r.name}</p>
+                      <div className="flex items-center gap-2 flex-wrap min-w-0">
+                        <p className="font-medium text-gray-900">{r.name}</p>
+                        {isResidentHoldover(r) && (
+                          <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 shrink-0">
+                            Holdover
+                          </span>
+                        )}
+                      </div>
                       <ChevronRight className="w-4 h-4 text-gray-300 shrink-0 mt-0.5" />
                     </div>
                     <div className="grid grid-cols-2 gap-x-4 gap-y-2 text-xs">

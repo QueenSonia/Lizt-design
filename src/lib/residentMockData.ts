@@ -9,6 +9,23 @@ export interface Building {
   commonAreas: string[];
 }
 
+export interface ResidentFee {
+  id: string;
+  name: string;
+  amount: number;
+  refundable: boolean;
+  dateAdded: string;
+}
+
+export interface MoveOutDateChangeEntry {
+  id: string;
+  changedAt: string;
+  changedBy: string;
+  fromDate: string | null;
+  toDate: string | null;
+  reason: string;
+}
+
 export interface Resident {
   id: string;
   name: string;
@@ -16,6 +33,10 @@ export interface Resident {
   unit: string;
   building: string;
   dateAdded: string;
+  leaseEndDate?: string;
+  moveOutDate?: string;
+  fees?: ResidentFee[];
+  moveOutDateHistory?: MoveOutDateChangeEntry[];
 }
 
 export interface ResidentRequest {
@@ -56,6 +77,12 @@ export const MOCK_BUILDINGS: Building[] = [
     name: "Sapphire Heights",
     address: "Victoria Island, Lagos",
     commonAreas: ["Reception", "Swimming Pool", "Gym"],
+  },
+  {
+    id: "b-4",
+    name: "Ibiyinka",
+    address: "Ikoyi, Lagos",
+    commonAreas: ["Lobby", "Generator Room", "Car Park"],
   },
 ];
 
@@ -107,6 +134,60 @@ export const MOCK_RESIDENTS: Resident[] = [
     unit: "Flat 4D",
     building: "Sapphire Heights",
     dateAdded: "2026-04-01",
+  },
+  {
+    id: "RES-007",
+    name: "Rahamat Alimi",
+    phone: "+234 801 234 5678",
+    unit: "2 Bedroom, Unit 4",
+    building: "Ibiyinka",
+    dateAdded: "2026-01-20",
+    leaseEndDate: "2026-11-24",
+    moveOutDate: "2026-12-11",
+    fees: [
+      { id: "fee-007-1", name: "Caution Deposit", amount: 500_000, refundable: true,  dateAdded: "2026-01-20" },
+      { id: "fee-007-2", name: "Legal Fee",        amount: 150_000, refundable: false, dateAdded: "2026-01-20" },
+    ],
+    moveOutDateHistory: [
+      {
+        id: "mod-007-1",
+        changedAt: "2026-11-15T10:30:00",
+        changedBy: "Sonia Kraft",
+        fromDate: "2026-11-24",
+        toDate: "2026-12-11",
+        reason: "Tenant requested additional time to complete relocation arrangements.",
+      },
+    ],
+  },
+  {
+    id: "RES-008",
+    name: "Nkechi Eze",
+    phone: "+234 807 654 3210",
+    unit: "3 Bedroom, Unit 2",
+    building: "Ibiyinka",
+    dateAdded: "2026-04-28",
+    leaseEndDate: "2027-04-30",
+    moveOutDate: "2027-01-31",
+    fees: [
+      { id: "fee-008-1", name: "Caution Deposit", amount: 750_000, refundable: true,  dateAdded: "2026-04-28" },
+      { id: "fee-008-2", name: "Legal Fee",        amount: 200_000, refundable: false, dateAdded: "2026-04-28" },
+    ],
+    moveOutDateHistory: [],
+  },
+  {
+    id: "RES-009",
+    name: "Emeka Dike",
+    phone: "+234 803 987 6543",
+    unit: "1 Bedroom, Unit 7",
+    building: "Ibiyinka",
+    dateAdded: "2026-10-01",
+    leaseEndDate: "2026-10-31",
+    moveOutDate: "2026-12-31",
+    fees: [
+      { id: "fee-009-1", name: "Caution Deposit", amount: 150_000, refundable: true,  dateAdded: "2026-10-01" },
+      { id: "fee-009-2", name: "Legal Fee",        amount: 100_000, refundable: false, dateAdded: "2026-10-01" },
+    ],
+    moveOutDateHistory: [],
   },
 ];
 
@@ -204,9 +285,22 @@ export const MOCK_RESIDENT_REQUESTS: Record<string, ResidentRequest[]> = {
       raisedAt: "2026-09-25T07:30:00",
     },
   ],
+  "RES-007": [
+    {
+      id: "rr-007-1",
+      title: "End-of-tenancy inspection requested before move-out",
+      location: "2 Bedroom, Unit 4",
+      status: "Open",
+      date: "2026-11-20",
+      raisedAt: "2026-11-20T10:00:00",
+      assignedTo: "Jide Akinola",
+    },
+  ],
+  "RES-008": [],
+  "RES-009": [],
 };
 
-// Unified invoice records — each entry covers the full lifecycle from generation to settlement.
+// Unified invoice records
 export const MOCK_RESIDENT_INVOICES: Record<string, ResidentInvoice[]> = {
   "RES-001": [
     { id: "inv-001-1", dateGenerated: "2026-10-01", dueDate: "2026-10-03", category: "Service Charge", amount: 120_000, status: "Overdue" },
@@ -238,6 +332,19 @@ export const MOCK_RESIDENT_INVOICES: Record<string, ResidentInvoice[]> = {
   "RES-006": [
     { id: "inv-006-1", dateGenerated: "2026-09-01", dueDate: "2026-09-15", category: "Service Charge", amount: 200_000, status: "Paid" },
     { id: "inv-006-2", dateGenerated: "2026-09-01", dueDate: "2026-09-10", category: "Diesel",         amount:  60_000, status: "Overdue" },
+  ],
+  "RES-007": [
+    { id: "inv-007-1", dateGenerated: "2026-11-01", dueDate: "2026-11-15", category: "Service Charge", amount:  50_000, status: "Paid" },
+    { id: "inv-007-2", dateGenerated: "2026-10-01", dueDate: "2026-10-15", category: "Service Charge", amount:  50_000, status: "Paid" },
+    { id: "inv-007-3", dateGenerated: "2026-10-01", dueDate: "2026-10-10", category: "Diesel",         amount:  25_000, status: "Paid" },
+  ],
+  "RES-008": [
+    { id: "inv-008-1", dateGenerated: "2026-12-01", dueDate: "2026-12-15", category: "Service Charge", amount:  65_000, status: "Pending" },
+    { id: "inv-008-2", dateGenerated: "2026-11-01", dueDate: "2026-11-15", category: "Service Charge", amount:  65_000, status: "Paid" },
+  ],
+  "RES-009": [
+    { id: "inv-009-1", dateGenerated: "2026-10-01", dueDate: "2026-10-15", category: "Service Charge", amount:  30_000, status: "Paid" },
+    { id: "inv-009-2", dateGenerated: "2026-10-01", dueDate: "2026-10-10", category: "Diesel",         amount:  15_000, status: "Paid" },
   ],
 };
 
@@ -563,6 +670,75 @@ export const MOCK_RESIDENT_CHATS: Record<string, ResidentChatLog[]> = {
       message_type: "text",
     },
   ],
+  "RES-007": [
+    {
+      id: "chat-007-1",
+      direction: "OUTBOUND",
+      content: "Dear Rahamat, your lease ended on 24 Nov 2026. As agreed, your move-out date has been extended to 11 Dec 2026. Daily occupation charges apply from 25 Nov. Please ensure all arrangements are in place.",
+      status: "delivered",
+      created_at: "2026-11-25T09:00:00.000Z",
+      phone_number: "+2348012345678",
+      message_type: "text",
+    },
+    {
+      id: "chat-007-2",
+      direction: "INBOUND",
+      content: "Thank you for the reminder. I'm on track to clear out by the 11th. I will also need an inspection done before I leave.",
+      status: "read",
+      created_at: "2026-11-25T11:30:00.000Z",
+      phone_number: "+2348012345678",
+      message_type: "text",
+    },
+    {
+      id: "chat-007-3",
+      direction: "OUTBOUND",
+      content: "Noted, Rahamat. We've logged a move-out inspection request. Our team will contact you to schedule a suitable time before 11 Dec.",
+      status: "delivered",
+      created_at: "2026-11-25T12:00:00.000Z",
+      phone_number: "+2348012345678",
+      message_type: "text",
+    },
+  ],
+  "RES-008": [
+    {
+      id: "chat-008-1",
+      direction: "OUTBOUND",
+      content: "Hello Nkechi, we have noted your request to vacate early on 31 Jan 2027, ahead of your lease end date of 30 Apr 2027. Please confirm and we will process the refund of your caution deposit per clause 7.",
+      status: "delivered",
+      created_at: "2026-12-01T10:00:00.000Z",
+      phone_number: "+2348076543210",
+      message_type: "text",
+    },
+    {
+      id: "chat-008-2",
+      direction: "INBOUND",
+      content: "Yes, confirmed. I'll be moving out on 31 January. Please process the refund as soon as possible after I hand over the keys.",
+      status: "read",
+      created_at: "2026-12-01T11:45:00.000Z",
+      phone_number: "+2348076543210",
+      message_type: "text",
+    },
+  ],
+  "RES-009": [
+    {
+      id: "chat-009-1",
+      direction: "OUTBOUND",
+      content: "Dear Emeka, your lease ended on 31 Oct 2026. Occupation charges are accruing daily at ₦9,333/day. Your caution deposit of ₦150,000 has been exceeded. Please arrange to vacate as soon as possible.",
+      status: "delivered",
+      created_at: "2026-12-05T09:00:00.000Z",
+      phone_number: "+2348039876543",
+      message_type: "text",
+    },
+    {
+      id: "chat-009-2",
+      direction: "INBOUND",
+      content: "I understand. I am sorting out the final arrangements and will be out by 31 December as agreed. I will pay the balance owed on departure.",
+      status: "read",
+      created_at: "2026-12-05T14:00:00.000Z",
+      phone_number: "+2348039876543",
+      message_type: "text",
+    },
+  ],
 };
 
 export interface ResidentOtherDoc {
@@ -595,6 +771,20 @@ export const MOCK_RESIDENT_OTHER_DOCS: Record<string, ResidentOtherDoc[]> = {
   "RES-006": [
     { id: "odoc-006-1", name: "Tenancy Agreement", date: "2026-04-01" },
     { id: "odoc-006-2", name: "Move-In Inspection Report", date: "2026-04-01" },
+  ],
+  "RES-007": [
+    { id: "odoc-007-1", name: "Tenancy Agreement", date: "2026-01-20" },
+    { id: "odoc-007-2", name: "Move-In Inspection Report", date: "2026-01-20" },
+    { id: "odoc-007-3", name: "Move-Out Extension Letter", date: "2026-11-15" },
+  ],
+  "RES-008": [
+    { id: "odoc-008-1", name: "Tenancy Agreement", date: "2026-04-28" },
+    { id: "odoc-008-2", name: "Move-In Inspection Report", date: "2026-04-28" },
+    { id: "odoc-008-3", name: "Early Vacation Notice", date: "2026-11-30" },
+  ],
+  "RES-009": [
+    { id: "odoc-009-1", name: "Tenancy Agreement", date: "2026-10-01" },
+    { id: "odoc-009-2", name: "Move-In Inspection Report", date: "2026-10-01" },
   ],
 };
 
@@ -668,4 +858,89 @@ export const MOCK_RESIDENT_SERVICE_REQUESTS: Record<string, ServiceRequest> = {
     tenant_id: "RES-006", property_id: "b-3",
     source: "resident",
   },
+  "rr-007-1": {
+    id: "rr-007-1", request_id: "RR-007-1",
+    tenant_name: "Rahamat Alimi", reporter_name: "Rahamat Alimi",
+    property_name: "Ibiyinka", issue_category: "General",
+    description: "End-of-tenancy inspection requested before move-out",
+    status: "open", date_reported: "2026-11-20T10:00:00.000Z",
+    tenant_id: "RES-007", property_id: "b-4",
+    source: "resident",
+  },
 };
+
+// ── Holdover / tenancy calculations ───────────────────────────────────────────
+
+// Fixed reference date used throughout all mock calculations
+export const MOCK_CURRENT_DATE = "2026-12-08";
+
+// MOCK: backend calculates these figures
+export const RESIDENT_MONTHLY_RENT: Record<string, number> = {
+  "RES-007": 500_000,
+  "RES-008": 650_000,
+  "RES-009": 250_000,
+};
+
+// MOCK: backend calculates these figures
+export const RESIDENT_MONTHLY_SERVICE_CHARGE: Record<string, number> = {
+  "RES-007":  50_000,
+  "RES-008":  65_000,
+  "RES-009":  30_000,
+};
+
+export interface HoldoverFigures {
+  holdoverDays: number;
+  dailyRate: number;
+  accruedAmount: number;
+  refundableDeposits: ResidentFee[];
+  totalDeposits: number;
+  balance: number;
+}
+
+export interface EarlyMoveOutRefund {
+  refundableDeposits: ResidentFee[];
+  totalRefund: number;
+}
+
+// MOCK: backend calculates this
+export function calcHoldoverFigures(resident: Resident): HoldoverFigures | null {
+  if (!resident.leaseEndDate || !resident.moveOutDate) return null;
+  const leaseEnd = new Date(resident.leaseEndDate);
+  const moveOut = new Date(resident.moveOutDate);
+  if (moveOut <= leaseEnd) return null;
+
+  const today = new Date(MOCK_CURRENT_DATE);
+  const holdoverStart = new Date(leaseEnd);
+  holdoverStart.setDate(holdoverStart.getDate() + 1);
+  const holdoverEnd = today < moveOut ? today : moveOut;
+
+  const msPerDay = 1000 * 60 * 60 * 24;
+  const holdoverDays = Math.max(
+    0,
+    Math.round((holdoverEnd.getTime() - holdoverStart.getTime()) / msPerDay) + 1
+  );
+
+  const monthlyRent = RESIDENT_MONTHLY_RENT[resident.id] ?? 300_000;
+  const monthlyServiceCharge = RESIDENT_MONTHLY_SERVICE_CHARGE[resident.id] ?? 50_000;
+  const dailyRate = Math.round((monthlyRent + monthlyServiceCharge) / 30);
+  const accruedAmount = holdoverDays * dailyRate;
+
+  const refundableDeposits = (resident.fees ?? []).filter((f) => f.refundable);
+  const totalDeposits = refundableDeposits.reduce((s, f) => s + f.amount, 0);
+  const balance = totalDeposits - accruedAmount;
+
+  return { holdoverDays, dailyRate, accruedAmount, refundableDeposits, totalDeposits, balance };
+}
+
+// MOCK: backend calculates this
+export function calcEarlyMoveOutRefund(resident: Resident): EarlyMoveOutRefund | null {
+  if (!resident.leaseEndDate || !resident.moveOutDate) return null;
+  const leaseEnd = new Date(resident.leaseEndDate);
+  const moveOut = new Date(resident.moveOutDate);
+  if (moveOut >= leaseEnd) return null;
+
+  const refundableDeposits = (resident.fees ?? []).filter((f) => f.refundable);
+  const totalRefund = refundableDeposits.reduce((s, f) => s + f.amount, 0);
+
+  return { refundableDeposits, totalRefund };
+}
