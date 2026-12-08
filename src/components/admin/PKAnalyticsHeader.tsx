@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { ChevronDown } from "lucide-react";
+import { ChevronDown, LogOut } from "lucide-react";
 import {
   getPeriod, setPeriod,
   getAccountType, setAccountType,
@@ -8,6 +8,7 @@ import {
   PERIOD_LABELS, ACCOUNT_TYPE_LABELS,
   type Period, type AccountType,
 } from "@/lib/analyticsDateStore";
+import { useAuth } from "@/contexts/AuthContext";
 
 interface PKAnalyticsHeaderProps {
   title:     string;
@@ -17,12 +18,36 @@ interface PKAnalyticsHeaderProps {
 export function PKAnalyticsHeader({ title, subtitle }: PKAnalyticsHeaderProps) {
   const [, tick] = useState(0);
   useEffect(() => subscribeToAnalyticsFilters(() => tick((n) => n + 1)), []);
+  const { logout } = useAuth();
 
   const period      = getPeriod();
   const accountType = getAccountType();
 
   return (
     <div style={{ marginBottom: 48 }}>
+      {/* Mobile logout row — hidden on desktop where the sidebar handles it */}
+      <div className="lg:hidden flex justify-end" style={{ marginBottom: 12 }}>
+        <button
+          onClick={logout}
+          style={{
+            display: "inline-flex",
+            alignItems: "center",
+            gap: 6,
+            fontSize: 13,
+            fontWeight: 500,
+            color: "#5B6475",
+            background: "none",
+            border: "1px solid #E6E8EE",
+            borderRadius: 8,
+            padding: "6px 12px",
+            cursor: "pointer",
+          }}
+        >
+          <LogOut size={14} />
+          Log out
+        </button>
+      </div>
+
       <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between" style={{ gap: 16 }}>
         <div>
           <h1 style={{
