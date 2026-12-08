@@ -1,3 +1,20 @@
+export interface TenantFee {
+  id: string;
+  name: string;
+  amount: number;
+  refundable: boolean;
+  date: string;
+}
+
+export interface MoveOutDateChangeEntry {
+  id: string;
+  previousDate: string;
+  newDate: string;
+  reason: string;
+  changedBy: string;
+  changedAt: string;
+}
+
 export interface PaymentHistoryItem {
   id: string;
   date: string;
@@ -230,6 +247,11 @@ export interface TenantDetail {
 
   // Status for Landlord/Tenants page
   status?: "Active" | "Inactive" | "Pending Approval" | "Rejected";
+
+  // Holdover / move-out tracking
+  moveOutDate?: string | null;
+  fees?: TenantFee[];
+  moveOutDateHistory?: MoveOutDateChangeEntry[];
 }
 
 export interface SimpleTenant {

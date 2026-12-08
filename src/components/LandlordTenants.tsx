@@ -55,6 +55,7 @@ export default function LandlordTenants({
     return "";
   });
   const [isFilterModalOpen, setIsFilterModalOpen] = useState(false);
+  const [statusFilter, setStatusFilter] = useState<"all" | "holdover">("all");
 
   useEffect(() => {
     if (typeof window !== "undefined") {
@@ -260,6 +261,10 @@ export default function LandlordTenants({
       );
     });
 
+    if (statusFilter === "holdover") {
+      filtered = filtered.filter((t: any) => t.isHoldover === true);
+    }
+
     if (sortColumn) {
       filtered = [...filtered].sort((a, b) => {
         let aValue: any;
@@ -300,7 +305,7 @@ export default function LandlordTenants({
     }
 
     return filtered;
-  }, [tenants, debouncedSearchTerm, filters, sortColumn, sortDirection]);
+  }, [tenants, debouncedSearchTerm, filters, sortColumn, sortDirection, statusFilter]);
 
   const totalPages = Math.ceil(filteredAndSortedTenants.length / itemsPerPage);
   const paginatedTenants = filteredAndSortedTenants.slice(
@@ -479,6 +484,30 @@ export default function LandlordTenants({
                 )}
               </div>
             </div>
+            <div className="flex gap-2 mt-3">
+              <button
+                onClick={() => setStatusFilter("all")}
+                style={{
+                  padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 500,
+                  border: "none", cursor: "pointer",
+                  backgroundColor: statusFilter === "all" ? "#FF5000" : "#F3F4F6",
+                  color: statusFilter === "all" ? "#FFFFFF" : "#6B7280",
+                }}
+              >
+                All
+              </button>
+              <button
+                onClick={() => setStatusFilter("holdover")}
+                style={{
+                  padding: "5px 14px", borderRadius: 6, fontSize: 12, fontWeight: 500,
+                  border: "none", cursor: "pointer",
+                  backgroundColor: statusFilter === "holdover" ? "#FF5000" : "#F3F4F6",
+                  color: statusFilter === "holdover" ? "#FFFFFF" : "#6B7280",
+                }}
+              >
+                Holdover
+              </button>
+            </div>
           </div>
         </div>
 
@@ -609,10 +638,15 @@ export default function LandlordTenants({
                       "
                     >
                       <div className="grid grid-cols-12 gap-4 p-6 items-center">
-                        <div className="col-span-3 flex items-center gap-2">
+                        <div className="col-span-3 flex items-center gap-2 flex-wrap">
                           <h3 className="text-sm text-gray-900 font-medium">
                             {tenant.name}
                           </h3>
+                          {tenant.isHoldover && (
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                              Holdover
+                            </span>
+                          )}
                         </div>
 
                         <div className="col-span-3">
@@ -670,10 +704,15 @@ export default function LandlordTenants({
                       "
                     >
                       <div className="p-4 space-y-3">
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="text-gray-900 font-medium">
                             {tenant.name}
                           </h3>
+                          {tenant.isHoldover && (
+                            <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                              Holdover
+                            </span>
+                          )}
                         </div>
 
                         <div className="grid grid-cols-1 gap-3 text-sm">

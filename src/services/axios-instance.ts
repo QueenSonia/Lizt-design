@@ -9,6 +9,9 @@ import {
   mockPropertyDetails,
   mockTenantList,
   mockTenantDetail,
+  mockTenantDetailH1,
+  mockTenantDetailH2,
+  mockTenantDetailH3,
   mockDashboardAnalytics,
   mockServiceRequests,
   mockKYCApplications,
@@ -117,6 +120,10 @@ async function handleGet(url: string, params?: Record<string, unknown>) {
 
   // Tenants / Users
   if (match(url, /^\/users\/tenant-list\/([^/]+)/)) {
+    const tid = url.split("/").pop();
+    if (tid === "t-holdover-1") return ok(mockTenantDetailH1);
+    if (tid === "t-holdover-2") return ok(mockTenantDetailH2);
+    if (tid === "t-holdover-3") return ok(mockTenantDetailH3);
     return ok(mockTenantDetail);
   }
   if (url === "/users/tenant-list" || url.startsWith("/users/tenant-list?")) {
@@ -247,17 +254,17 @@ async function handlePost(url: string, _data?: unknown) {
   return ok({ success: true, message: "Action completed (design sandbox)" });
 }
 
-async function handlePatch(url: string, _data?: unknown) {
+async function handlePatch(_url: string, _data?: unknown) {
   await delay(200);
   return ok({ success: true, message: "Updated (design sandbox)" });
 }
 
-async function handlePut(url: string, _data?: unknown) {
+async function handlePut(_url: string, _data?: unknown) {
   await delay(200);
   return ok({ success: true, message: "Updated (design sandbox)" });
 }
 
-async function handleDelete(url: string) {
+async function handleDelete(_url: string) {
   await delay(200);
   return ok({ success: true, message: "Deleted (design sandbox)" });
 }

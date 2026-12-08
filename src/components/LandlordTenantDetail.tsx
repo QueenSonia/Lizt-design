@@ -89,6 +89,14 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { addRecurringCharge } from "@/lib/recurringChargesStore";
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { Switch } from "@/components/ui/switch";
+import type { TenantFee, MoveOutDateChangeEntry } from "@/types/tenant";
 
 interface LandlordTenantDetailProps {
   tenantId?: number | string | null;
@@ -409,6 +417,32 @@ export default function LandlordTenantDetail({
     else setInvoiceDueDateError("");
     return valid;
   };
+
+  const MOCK_TODAY = "2026-12-08";
+
+  // Holdover state
+  const [localMoveOutDate, setLocalMoveOutDate] = useState<string | undefined>(undefined);
+  const [localMoveOutHistory, setLocalMoveOutHistory] = useState<MoveOutDateChangeEntry[]>([]);
+  const [localFees, setLocalFees] = useState<TenantFee[]>([]);
+  const moveOutTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Move-out drawer state
+  const [showMoveOutDrawer, setShowMoveOutDrawer] = useState(false);
+  const [moveOutStep, setMoveOutStep] = useState<"form" | "confirm">("form");
+  const [moveOutDateInput, setMoveOutDateInput] = useState("");
+  const [moveOutReason, setMoveOutReason] = useState("");
+  const [moveOutErrors, setMoveOutErrors] = useState({ date: "", reason: "" });
+  const [isSavingMoveOut, setIsSavingMoveOut] = useState(false);
+
+  // Add fee dialog state
+  const [showAddFeeDialog, setShowAddFeeDialog] = useState(false);
+  const [feeForm, setFeeForm] = useState({ name: "", amount: "", refundable: false });
+  const [feeErrors, setFeeErrors] = useState({ name: "", amount: "" });
+
+  // Refund dialog state
+  const [showRefundDialog, setShowRefundDialog] = useState(false);
+  const [refundStep, setRefundStep] = useState<"form" | "confirm">("form");
+  const [isSendingRefund, setIsSendingRefund] = useState(false);
 
   // View History Detail modal state
   const [showHistoryDetailModal, setShowHistoryDetailModal] = useState(false);
@@ -1700,6 +1734,79 @@ export default function LandlordTenantDetail({
   const name =
     `${tenant?.firstName || ""} ${tenant?.lastName || ""}`.trim() ||
     "Unknown Tenant";
+
+  // Sync holdover local state from tenant data
+  useEffect(() => {
+    if (tenant) {
+      setLocalMoveOutDate((tenant as any).moveOutDate ?? undefined);
+      setLocalMoveOutHistory((tenant as any).moveOutDateHistory ?? []);
+      setLocalFees((tenant as any).fees ?? []);
+    }
+  }, [(tenant as any)?.id]);
+
+  const effectiveLeaseEnd = tenant?.leaseEndDate ?? null;
+  const effectiveMoveOut = localMoveOutDate ?? null;
+
+  const isHoldover = (() => {
+    if (!effectiveLeaseEnd || !effectiveMoveOut) return false;
+    const today = new Date(MOCK_TODAY);
+    const leaseEnd = new Date(effectiveLeaseEnd);
+    const moveOut = new Date(effectiveMoveOut);
+    return moveOut > leaseEnd && today > leaseEnd && today <= moveOut;
+  })();
+
+  const isEarlyMoveOut = (() => {
+    if (!effectiveLeaseEnd || !effectiveMoveOut) return false;
+    return new Date(effectiveMoveOut) < new Date(effectiveLeaseEnd);
+  })();
+
+  const holdoverFigures = (() => {
+    if (!isHoldover || !effectiveLeaseEnd || !effectiveMoveOut) return null;
+    const leaseEnd = new Date(effectiveLeaseEnd);
+    const moveOut = new Date(effectiveMoveOut);
+    const today = new Date(MOCK_TODAY);
+    const holdoverStart = new Date(leaseEnd);
+    holdoverStart.setDate(holdoverStart.getDate() + 1);
+    const holdoverEnd = today < moveOut ? today : moveOut;
+    const msPerDay = 1000 * 60 * 60 * 24;
+    const holdoverDays = Math.max(0, Math.round((holdoverEnd.getTime() - holdoverStart.getTime()) / msPerDay) + 1);
+    const monthlyRent = tenant?.rentAmount ?? 300000;
+    const monthlyServiceCharge = tenant?.serviceCharge ?? 50000;
+    const dailyRate = Math.round((monthlyRent + monthlyServiceCharge) / 30);
+    const accruedAmount = holdoverDays * dailyRate;
+    const refundableDeposits = localFees.filter((f) => f.refundable);
+    const totalDeposits = refundableDeposits.reduce((s, f) => s + f.amount, 0);
+    const balance = totalDeposits - accruedAmount;
+    return { holdoverDays, dailyRate, accruedAmount, refundableDeposits, totalDeposits, balance };
+  })();
+
+  const earlyMoveOutRefund = (() => {
+    if (!isEarlyMoveOut) return null;
+    const refundableDeposits = localFees.filter((f) => f.refundable);
+    const totalRefund = refundableDeposits.reduce((s, f) => s + f.amount, 0);
+    return { refundableDeposits, totalRefund };
+  })();
+
+  const moveOutPreview = (() => {
+    if (!moveOutDateInput || !effectiveLeaseEnd) return null;
+    const leaseEnd = new Date(effectiveLeaseEnd);
+    const moveOut = new Date(moveOutDateInput);
+    const today = new Date(MOCK_TODAY);
+    if (moveOut > leaseEnd && today > leaseEnd) {
+      const holdoverStart = new Date(leaseEnd);
+      holdoverStart.setDate(holdoverStart.getDate() + 1);
+      const holdoverEnd = today < moveOut ? today : moveOut;
+      const msPerDay = 1000 * 60 * 60 * 24;
+      const days = Math.max(0, Math.round((holdoverEnd.getTime() - holdoverStart.getTime()) / msPerDay) + 1);
+      const dailyRate = Math.round(((tenant?.rentAmount ?? 300000) + (tenant?.serviceCharge ?? 50000)) / 30);
+      return { scenario: "holdover" as const, days, dailyRate, accrued: days * dailyRate };
+    }
+    if (moveOut < leaseEnd) {
+      return { scenario: "early" as const };
+    }
+    return { scenario: "same" as const };
+  })();
+
   const status = tenant?.tenancyStatus === "active" ? "Active" : "Inactive";
   const property = tenant?.property || "No Property Assigned";
   const propertyId = tenant?.propertyId;
@@ -1769,8 +1876,19 @@ export default function LandlordTenantDetail({
       }
     : null;
 
+  // Build tenancy change events from move-out date history
+  const tenancyChangeEvents = localMoveOutHistory.map((entry) => ({
+    id: `tenancy-change-${entry.id}`,
+    type: "notice" as const,
+    title: "Move-out Date Changed",
+    description: `Move-out date changed from ${new Date(entry.previousDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} to ${new Date(entry.newDate).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}`,
+    date: entry.changedAt.split("T")[0],
+    time: new Date(entry.changedAt).toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit" }),
+    details: `Reason: ${entry.reason}. Changed by: ${entry.changedBy}`,
+  }));
+
   // Use the history from the API response, sorted in reverse chronological order (newest first)
-  const history = [...(tenant?.history || [])]
+  const history = [...(tenant?.history || []), ...tenancyChangeEvents]
     .map((event: any) => {
       // Enrich KYC Application Submitted events with tenancy info from tenant data
       if (
@@ -1836,6 +1954,70 @@ export default function LandlordTenantDetail({
   });
 
   const daysLeft = rentDueDate ? calculateDaysLeft(rentDueDate) : 0;
+
+  const validateMoveOutForm = () => {
+    const errs = { date: "", reason: "" };
+    let valid = true;
+    if (!moveOutDateInput) { errs.date = "Date is required"; valid = false; }
+    if (!moveOutReason.trim()) { errs.reason = "Reason is required"; valid = false; }
+    else if (moveOutReason.trim().length < 10) { errs.reason = "Please provide more detail (at least 10 characters)"; valid = false; }
+    setMoveOutErrors(errs);
+    return valid;
+  };
+
+  const handleSaveMoveOutDate = async () => {
+    setIsSavingMoveOut(true);
+    await new Promise((r) => setTimeout(r, 800));
+    const entry: MoveOutDateChangeEntry = {
+      id: `moh-${Date.now()}`,
+      previousDate: localMoveOutDate ?? (tenant?.leaseEndDate ?? ""),
+      newDate: moveOutDateInput,
+      reason: moveOutReason,
+      changedBy: "Sonia Kraft",
+      changedAt: new Date().toISOString(),
+    };
+    setLocalMoveOutDate(moveOutDateInput);
+    setLocalMoveOutHistory((prev) => [entry, ...prev]);
+    setIsSavingMoveOut(false);
+    setShowMoveOutDrawer(false);
+    setMoveOutStep("form");
+    setMoveOutDateInput("");
+    setMoveOutReason("");
+    toast.success("Move-out date updated");
+    setTimeout(() => moveOutTriggerRef.current?.focus(), 100);
+  };
+
+  const handleAddFee = () => {
+    const errs = { name: "", amount: "" };
+    let valid = true;
+    if (!feeForm.name.trim()) { errs.name = "Fee name is required"; valid = false; }
+    const n = parseFloat(feeForm.amount.replace(/,/g, ""));
+    if (!feeForm.amount.trim()) { errs.amount = "Amount is required"; valid = false; }
+    else if (isNaN(n) || n <= 0) { errs.amount = "Enter a valid amount"; valid = false; }
+    setFeeErrors(errs);
+    if (!valid) return;
+    const fee: TenantFee = {
+      id: `fee-${Date.now()}`,
+      name: feeForm.name.trim(),
+      amount: parseFloat(feeForm.amount.replace(/,/g, "")),
+      refundable: feeForm.refundable,
+      date: MOCK_TODAY,
+    };
+    setLocalFees((prev) => [...prev, fee]);
+    setFeeForm({ name: "", amount: "", refundable: false });
+    setFeeErrors({ name: "", amount: "" });
+    setShowAddFeeDialog(false);
+    toast.success("Fee added");
+  };
+
+  const handleSendRefund = async () => {
+    setIsSendingRefund(true);
+    await new Promise((r) => setTimeout(r, 800));
+    setIsSendingRefund(false);
+    setShowRefundDialog(false);
+    setRefundStep("form");
+    toast.success("Refund initiated");
+  };
 
   return (
     <div className="min-h-screen bg-[#FAFAFA]">
@@ -1929,11 +2111,28 @@ export default function LandlordTenantDetail({
                             className="text-[#222222] mb-2 text-left hover:text-[#FF5000] transition-colors cursor-pointer"
                           >
                             {name}
+                            {isHoldover && (
+                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 ml-2 inline-block">
+                                Holdover
+                              </span>
+                            )}
                           </button>
                         ) : (
-                          <h1 className="text-[#222222] mb-2">{name}</h1>
+                          <h1 className="text-[#222222] mb-2">
+                            {name}
+                            {isHoldover && (
+                              <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 ml-2 inline-block">
+                                Holdover
+                              </span>
+                            )}
+                          </h1>
                         );
                       })()}
+                      {isHoldover && effectiveMoveOut && (
+                        <p className="text-xs text-gray-400 mb-1">
+                          Holdover until {new Date(effectiveMoveOut).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                        </p>
+                      )}
                       <div className="space-y-1">
                         <div className="flex items-center gap-2 text-gray-600">
                           <Phone className="w-4 h-4" />
@@ -2171,13 +2370,22 @@ export default function LandlordTenantDetail({
                     <CardContent className="p-6">
                       <div className="flex items-center justify-between mb-4">
                         <h2 className="text-[#222222]">Tenancy Information</h2>
-                        <Button
-                          onClick={() => setShowAttachToPropertyModal(true)}
-                          className="bg-transparent hover:bg-gray-50 border border-black text-black"
-                          size="sm"
-                        >
-                          Attach to Property
-                        </Button>
+                        <div className="flex items-center gap-2">
+                          <button
+                            ref={moveOutTriggerRef}
+                            onClick={() => { setMoveOutStep("form"); setMoveOutDateInput(localMoveOutDate ?? ""); setMoveOutReason(""); setShowMoveOutDrawer(true); }}
+                            className="text-xs font-medium text-[#FF5000] hover:underline border border-[#FF5000] rounded-lg px-3 py-1.5"
+                          >
+                            Change move-out date
+                          </button>
+                          <Button
+                            onClick={() => setShowAttachToPropertyModal(true)}
+                            className="bg-transparent hover:bg-gray-50 border border-black text-black"
+                            size="sm"
+                          >
+                            Attach to Property
+                          </Button>
+                        </div>
                       </div>
                       <Separator className="mb-4" />
 
@@ -2261,6 +2469,26 @@ export default function LandlordTenantDetail({
                             </p>
                           </div>
                         )}
+
+                        {/* Lease End Date */}
+                        {effectiveLeaseEnd && (
+                          <div>
+                            <label className="text-sm text-gray-500 mb-1 block">Lease End Date</label>
+                            <p className="text-gray-900">{formatDate(effectiveLeaseEnd)}</p>
+                          </div>
+                        )}
+
+                        {/* Move-out Date */}
+                        {effectiveMoveOut && (
+                          <div>
+                            <label className="text-sm text-gray-500 mb-1 block">Move-out Date</label>
+                            <div className="flex items-center gap-2">
+                              <p className={isHoldover ? "text-orange-600 font-medium" : "text-gray-900"}>
+                                {formatDate(effectiveMoveOut)}
+                              </p>
+                            </div>
+                          </div>
+                        )}
                       </div>
 
                       {/* Billing Summary */}
@@ -2300,6 +2528,119 @@ export default function LandlordTenantDetail({
                       <p className="text-center text-[#9E9E9E] italic py-8">
                         No active tenancy linked to this tenant.
                       </p>
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Holdover Charges - staff only */}
+                {isHoldover && holdoverFigures && (
+                  <Card className="border-gray-200 shadow-sm">
+                    <CardContent className="p-6">
+                      <div className="flex items-center justify-between mb-4">
+                        <div>
+                          <h2 className="text-[#222222]">Holdover Charges</h2>
+                          <p className="text-xs text-gray-400 mt-0.5">Internal only</p>
+                        </div>
+                        <button
+                          onClick={() => setShowAddFeeDialog(true)}
+                          className="text-xs font-medium text-[#FF5000] hover:underline border border-[#FF5000] rounded-lg px-3 py-1.5"
+                        >
+                          Add fee
+                        </button>
+                      </div>
+                      <Separator className="mb-4" />
+
+                      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-4">
+                        <div>
+                          <label className="text-sm text-gray-500 mb-1 block">Days in holdover</label>
+                          <p className="text-gray-900 font-medium">{holdoverFigures.holdoverDays} days</p>
+                        </div>
+                        <div>
+                          <label className="text-sm text-gray-500 mb-1 block">Daily rate</label>
+                          <p className="text-gray-900 font-medium">{formatCurrency(holdoverFigures.dailyRate)}/day</p>
+                        </div>
+                        <div>
+                          <label className="text-sm text-gray-500 mb-1 block">Accrued charges</label>
+                          <p className="text-gray-900 font-medium">{formatCurrency(holdoverFigures.accruedAmount)}</p>
+                        </div>
+                      </div>
+
+                      {holdoverFigures.refundableDeposits.length > 0 && (
+                        <div className="mb-4">
+                          <label className="text-sm text-gray-500 mb-2 block">Refundable deposits held</label>
+                          <div className="space-y-1">
+                            {holdoverFigures.refundableDeposits.map((f) => (
+                              <div key={f.id} className="flex justify-between text-sm">
+                                <span className="text-gray-700">{f.name}</span>
+                                <span className="text-gray-900">{formatCurrency(f.amount)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className={`pt-3 mt-3 border-t ${holdoverFigures.balance < 0 ? "border-red-100" : "border-gray-100"}`}>
+                        <div className="flex justify-between items-center">
+                          <span className="text-sm font-medium text-gray-700">Balance (deposits minus charges)</span>
+                          <span className={`text-sm font-semibold ${holdoverFigures.balance < 0 ? "text-red-600" : "text-green-600"}`}>
+                            {holdoverFigures.balance < 0 ? "-" : ""}{formatCurrency(Math.abs(holdoverFigures.balance))}
+                          </span>
+                        </div>
+                        {holdoverFigures.balance < 0 && (
+                          <p className="text-xs text-red-500 mt-1">Charges exceed deposits held.</p>
+                        )}
+                      </div>
+
+                      {/* Fees list */}
+                      {localFees.length > 0 && (
+                        <div className="mt-4 pt-4 border-t border-gray-100">
+                          <label className="text-sm text-gray-500 mb-2 block">Fees on record</label>
+                          <div className="space-y-1">
+                            {localFees.map((f) => (
+                              <div key={f.id} className="flex justify-between text-sm items-center">
+                                <span className="text-gray-700">
+                                  {f.name}
+                                  {f.refundable && <span className="ml-2 text-xs text-gray-400">(Refundable)</span>}
+                                </span>
+                                <span className="text-gray-900">{formatCurrency(f.amount)}</span>
+                              </div>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+                    </CardContent>
+                  </Card>
+                )}
+
+                {/* Early move-out refund */}
+                {isEarlyMoveOut && earlyMoveOutRefund && earlyMoveOutRefund.totalRefund > 0 && (
+                  <Card className="border-gray-200 shadow-sm">
+                    <CardContent className="p-6">
+                      <div className="flex items-center justify-between mb-4">
+                        <div>
+                          <h2 className="text-[#222222]">Early Move-Out</h2>
+                          <p className="text-xs text-gray-400 mt-0.5">Internal only</p>
+                        </div>
+                        <button
+                          onClick={() => { setRefundStep("form"); setShowRefundDialog(true); }}
+                          className="text-xs font-medium text-white bg-[#FF5000] hover:bg-[#E64500] rounded-lg px-3 py-1.5"
+                        >
+                          Start refund
+                        </button>
+                      </div>
+                      <Separator className="mb-4" />
+                      <div className="space-y-2">
+                        {earlyMoveOutRefund.refundableDeposits.map((f) => (
+                          <div key={f.id} className="flex justify-between text-sm">
+                            <span className="text-gray-700">{f.name}</span>
+                            <span className="text-gray-900">{formatCurrency(f.amount)}</span>
+                          </div>
+                        ))}
+                        <div className="pt-2 mt-2 border-t border-gray-100 flex justify-between font-medium text-sm">
+                          <span>Total refund</span>
+                          <span className="text-green-600">{formatCurrency(earlyMoveOutRefund.totalRefund)}</span>
+                        </div>
+                      </div>
                     </CardContent>
                   </Card>
                 )}
@@ -4434,6 +4775,160 @@ export default function LandlordTenantDetail({
                 </Button>
               </div>
             </>
+          )}
+        </DialogContent>
+      </Dialog>
+
+      {/* Move-out Date Sheet Drawer */}
+      <Sheet open={showMoveOutDrawer} onOpenChange={(open) => { if (!open) { setShowMoveOutDrawer(false); setMoveOutStep("form"); } }}>
+        <SheetContent side="right" className="w-full sm:max-w-md">
+          <SheetHeader>
+            <SheetTitle>Change Move-out Date</SheetTitle>
+          </SheetHeader>
+          <div className="mt-6 space-y-4">
+            {moveOutStep === "form" ? (
+              <>
+                <div>
+                  <label className="text-sm font-medium text-gray-700 mb-1 block">New move-out date</label>
+                  <input
+                    type="date"
+                    value={moveOutDateInput}
+                    onChange={(e) => setMoveOutDateInput(e.target.value)}
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                  />
+                  {moveOutErrors.date && <p className="text-xs text-red-500 mt-1">{moveOutErrors.date}</p>}
+                </div>
+
+                {moveOutDateInput && moveOutPreview && (
+                  <div className="text-xs rounded-lg p-3 bg-gray-50 border border-gray-100">
+                    {moveOutPreview.scenario === "holdover" && (
+                      <p className="text-orange-600">Holdover: {moveOutPreview.days} days at {formatCurrency(moveOutPreview.dailyRate)}/day = {formatCurrency(moveOutPreview.accrued)} accrued</p>
+                    )}
+                    {moveOutPreview.scenario === "early" && (
+                      <p className="text-blue-600">Early move-out: refund of refundable deposits will apply</p>
+                    )}
+                    {moveOutPreview.scenario === "same" && (
+                      <p className="text-gray-500">Move-out on lease end date: no holdover or early exit</p>
+                    )}
+                  </div>
+                )}
+
+                <div>
+                  <label className="text-sm font-medium text-gray-700 mb-1 block">Reason <span className="text-gray-400 font-normal">(required)</span></label>
+                  <textarea
+                    value={moveOutReason}
+                    onChange={(e) => setMoveOutReason(e.target.value.slice(0, 300))}
+                    rows={3}
+                    placeholder="Explain the reason for this change"
+                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:border-[#FF5000]"
+                  />
+                  <div className="flex justify-between mt-1">
+                    {moveOutErrors.reason ? <p className="text-xs text-red-500">{moveOutErrors.reason}</p> : <span />}
+                    <span className="text-xs text-gray-400">{moveOutReason.length}/300</span>
+                  </div>
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button onClick={() => setShowMoveOutDrawer(false)} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+                  <button onClick={() => { if (validateMoveOutForm()) setMoveOutStep("confirm"); }} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg py-2 text-sm font-medium">Review</button>
+                </div>
+              </>
+            ) : (
+              <>
+                <div className="rounded-lg bg-gray-50 border border-gray-100 p-4 space-y-2 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">New move-out date</span>
+                    <span className="font-medium">{formatDate(moveOutDateInput)}</span>
+                  </div>
+                  <div className="pt-2 border-t border-gray-200">
+                    <span className="text-gray-500">Reason</span>
+                    <p className="mt-1 text-gray-700">{moveOutReason}</p>
+                  </div>
+                </div>
+
+                <div className="flex gap-3 pt-2">
+                  <button onClick={() => setMoveOutStep("form")} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Back</button>
+                  <button
+                    onClick={handleSaveMoveOutDate}
+                    disabled={isSavingMoveOut}
+                    className="flex-1 bg-[#FF5000] hover:bg-[#E64500] disabled:opacity-60 text-white rounded-lg py-2 text-sm font-medium"
+                  >
+                    {isSavingMoveOut ? "Saving..." : "Confirm"}
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </SheetContent>
+      </Sheet>
+
+      {/* Add Fee Dialog */}
+      <Dialog open={showAddFeeDialog} onOpenChange={setShowAddFeeDialog}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Add Fee</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 mt-2">
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1 block">Fee name</label>
+              <Input value={feeForm.name} onChange={(e) => setFeeForm((p) => ({ ...p, name: e.target.value }))} placeholder="e.g. Caution Deposit" />
+              {feeErrors.name && <p className="text-xs text-red-500 mt-1">{feeErrors.name}</p>}
+            </div>
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1 block">Amount (Naira)</label>
+              <Input value={feeForm.amount} onChange={(e) => setFeeForm((p) => ({ ...p, amount: e.target.value }))} placeholder="e.g. 500000" />
+              {feeErrors.amount && <p className="text-xs text-red-500 mt-1">{feeErrors.amount}</p>}
+            </div>
+            <div className="flex items-center justify-between">
+              <div>
+                <label className="text-sm font-medium text-gray-700">Refundable deposit</label>
+                <p className="text-xs text-gray-400 mt-0.5">Toggle on if this is a refundable security deposit</p>
+              </div>
+              <Switch checked={feeForm.refundable} onCheckedChange={(v) => setFeeForm((p) => ({ ...p, refundable: v }))} />
+            </div>
+            <div className="flex gap-3 pt-2">
+              <button onClick={() => setShowAddFeeDialog(false)} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+              <button onClick={handleAddFee} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg py-2 text-sm font-medium">Add fee</button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Refund Dialog */}
+      <Dialog open={showRefundDialog} onOpenChange={(open) => { if (!open) { setShowRefundDialog(false); setRefundStep("form"); } }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Start Refund</DialogTitle>
+          </DialogHeader>
+          {refundStep === "form" ? (
+            <div className="space-y-4 mt-2">
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">Tenant</label>
+                <p className="text-sm text-gray-900">{name}</p>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">Amount</label>
+                <p className="text-sm text-gray-900">{earlyMoveOutRefund ? formatCurrency(earlyMoveOutRefund.totalRefund) : "N/A"}</p>
+              </div>
+              <div>
+                <label className="text-sm font-medium text-gray-700 mb-1 block">Reason</label>
+                <p className="text-sm text-gray-500">Early move-out: refundable deposits returned</p>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button onClick={() => setShowRefundDialog(false)} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
+                <button onClick={() => setRefundStep("confirm")} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg py-2 text-sm font-medium">Review</button>
+              </div>
+            </div>
+          ) : (
+            <div className="space-y-4 mt-2">
+              <p className="text-sm text-gray-600">Send refund of <strong>{earlyMoveOutRefund ? formatCurrency(earlyMoveOutRefund.totalRefund) : "N/A"}</strong> to {name}?</p>
+              <div className="flex gap-3 pt-2">
+                <button onClick={() => setRefundStep("form")} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Back</button>
+                <button onClick={handleSendRefund} disabled={isSendingRefund} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] disabled:opacity-60 text-white rounded-lg py-2 text-sm font-medium">
+                  {isSendingRefund ? "Sending..." : "Send refund"}
+                </button>
+              </div>
+            </div>
           )}
         </DialogContent>
       </Dialog>
