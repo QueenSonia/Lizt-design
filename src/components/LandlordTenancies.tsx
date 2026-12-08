@@ -261,7 +261,7 @@ export const MOCK_TENANCIES: Tenancy[] = [
     propertyId: "p-holdover-1",
     fees: [
       { id: "fee-h1-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-11-24" },
-      { id: "fee-h1-2", name: "Legal Fee", amount: 150000, refundable: false, date: "2025-11-24" },
+      { id: "fee-h1-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-11-24" },
     ],
     moveOutDateHistory: [
       { id: "moh-1", previousDate: "2026-11-24", newDate: "2026-12-11", reason: "Tenant requested extension to complete relocation", changedBy: "Sonia Kraft", changedAt: "2026-11-20T10:00:00Z" },
@@ -526,24 +526,6 @@ function isTenancyEarlyMoveOut(t: Tenancy): boolean {
   return new Date(t.moveOutDate) < new Date(t.endDate);
 }
 
-function calcTenancyHoldover(t: Tenancy) {
-  if (!t.moveOutDate) return null;
-  const leaseEnd = new Date(t.endDate);
-  const moveOut = new Date(t.moveOutDate);
-  const today = new Date(MOCK_TODAY);
-  if (moveOut <= leaseEnd) return null;
-  const holdoverStart = new Date(leaseEnd);
-  holdoverStart.setDate(holdoverStart.getDate() + 1);
-  const holdoverEnd = today < moveOut ? today : moveOut;
-  const msPerDay = 1000 * 60 * 60 * 24;
-  const holdoverDays = Math.max(0, Math.round((holdoverEnd.getTime() - holdoverStart.getTime()) / msPerDay) + 1);
-  const dailyRate = Math.round((t.rentAmount + 50000) / 30);
-  const accruedAmount = holdoverDays * dailyRate;
-  const refundableDeposits = (t.fees ?? []).filter((f) => f.refundable);
-  const totalDeposits = refundableDeposits.reduce((s, f) => s + f.amount, 0);
-  const balance = totalDeposits - accruedAmount;
-  return { holdoverDays, dailyRate, accruedAmount, refundableDeposits, totalDeposits, balance };
-}
 
 function calcTenancyEarlyRefund(t: Tenancy) {
   if (!isTenancyEarlyMoveOut(t)) return null;
@@ -1460,7 +1442,6 @@ function TenancyDetailScreen({
   const effectiveMoveOut = localMoveOutDate ?? null;
   const isHoldover = isTenancyHoldover({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined });
   const isEarlyMoveOut = isTenancyEarlyMoveOut({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined });
-  const holdoverFigures = calcTenancyHoldover({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined, fees: localFees });
   const earlyMoveOutRefund = calcTenancyEarlyRefund({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined, fees: localFees });
 
   const moveOutPreview = (() => {
@@ -1747,77 +1728,21 @@ function TenancyDetailScreen({
               </div>
             </div>
 
-            {/* Holdover Charges - internal only */}
-            {isHoldover && holdoverFigures && (
+            {/* Fees */}
+            {isHoldover && localFees.some((f) => f.refundable) && (
               <div className="mb-8 pt-6 border-t border-gray-100">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <p className="text-xl font-bold text-gray-900">Holdover Charges</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Internal only</p>
-                  </div>
-                  {!readOnly && (
-                    <button
-                      onClick={() => setShowAddFeeDialog(true)}
-                      className="text-xs font-medium text-[#FF5000] hover:underline border border-[#FF5000] rounded-lg px-3 py-1.5"
-                    >
-                      Add fee
-                    </button>
-                  )}
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-20 gap-y-5 mb-4">
-                  <div>
-                    <p className="text-xs text-gray-400 mb-1">Days in holdover</p>
-                    <p className="text-sm font-semibold text-gray-900">{holdoverFigures.holdoverDays} days</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-400 mb-1">Daily rate</p>
-                    <p className="text-sm font-semibold text-gray-900">{fmtCurrency(holdoverFigures.dailyRate)}/day</p>
-                  </div>
-                  <div>
-                    <p className="text-xs text-gray-400 mb-1">Accrued charges</p>
-                    <p className="text-sm font-semibold text-gray-900">{fmtCurrency(holdoverFigures.accruedAmount)}</p>
-                  </div>
-                </div>
-                {holdoverFigures.refundableDeposits.length > 0 && (
-                  <div className="mb-4">
-                    <p className="text-xs text-gray-400 mb-2">Refundable deposits held</p>
-                    <div className="space-y-1">
-                      {holdoverFigures.refundableDeposits.map((f) => (
-                        <div key={f.id} className="flex justify-between text-sm">
-                          <span className="text-gray-700">{f.name}</span>
-                          <span className="text-gray-900">{fmtCurrency(f.amount)}</span>
-                        </div>
-                      ))}
+                <p className="text-xl font-bold text-gray-900 mb-4">Fees</p>
+                <div className="space-y-1">
+                  {localFees.filter((f) => f.refundable).map((f) => (
+                    <div key={f.id} className="flex justify-between text-sm items-center">
+                      <span className="text-gray-700">
+                        {f.name}
+                        <span className="ml-2 text-xs text-gray-400">(Refundable)</span>
+                      </span>
+                      <span className="text-gray-900">{fmtCurrency(f.amount)}</span>
                     </div>
-                  </div>
-                )}
-                <div className={`pt-3 border-t ${holdoverFigures.balance < 0 ? "border-red-100" : "border-gray-100"}`}>
-                  <div className="flex justify-between items-center">
-                    <span className="text-sm font-medium text-gray-700">Balance (deposits minus charges)</span>
-                    <span className={`text-sm font-semibold ${holdoverFigures.balance < 0 ? "text-red-600" : "text-green-600"}`}>
-                      {holdoverFigures.balance < 0 ? "-" : ""}{fmtCurrency(Math.abs(holdoverFigures.balance))}
-                    </span>
-                  </div>
-                  {holdoverFigures.balance < 0 && (
-                    <p className="text-xs text-red-500 mt-1">Charges exceed deposits held.</p>
-                  )}
+                  ))}
                 </div>
-                {localFees.length > 0 && (
-                  <div className="mt-4 pt-4 border-t border-gray-100">
-                    <p className="text-xs text-gray-400 mb-2">Fees on record</p>
-                    <div className="space-y-1">
-                      {localFees.map((f) => (
-                        <div key={f.id} className="flex justify-between text-sm items-center">
-                          <span className="text-gray-700">
-                            {f.name}
-                            {f.refundable && <span className="ml-2 text-xs text-gray-400">(Refundable)</span>}
-                          </span>
-                          <span className="text-gray-900">{fmtCurrency(f.amount)}</span>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
               </div>
             )}
 
