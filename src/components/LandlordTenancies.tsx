@@ -1,7 +1,8 @@
 /* eslint-disable */
 "use client";
-import { useState, useMemo, useCallback, useRef, useEffect } from "react";
+import { useState, useMemo, useCallback, useRef, useEffect, Suspense } from "react";
 import { createPortal } from "react-dom";
+import { useSearchParams } from "next/navigation";
 import {
   Search, ChevronRight, X, Phone, MessageSquare, FileText,
   Download, Upload, RefreshCw, Edit, AlertCircle, CheckCircle,
@@ -33,12 +34,10 @@ import { getPaymentPlanThreads, getCurrentRevision } from "@/lib/paymentPlanThre
 import { LATE_PAYMENTS_SUMMARY } from "./LandlordLatePayments";
 import { MOCK_VACANT_PROPERTY_LIST } from "@/services/property/query";
 import { isMarketingReadyById, toggleMarketingReady, subscribeToMarketingReady } from "@/lib/marketingReadyStore";
-import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
-import { Switch } from "@/components/ui/switch";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
-interface Tenancy {
+export interface Tenancy {
   id: string;
   tenantName: string;
   tenantPhone: string;
@@ -61,6 +60,16 @@ interface Tenancy {
   moveOutDate?: string;
   fees?: TenancyFee[];
   moveOutDateHistory?: MoveOutChange[];
+  renewalStatus: "active" | "deactivated" | "tenant_declined";
+  moveOutDateSetByStaff?: boolean;
+  moveOutConfirmed?: boolean;
+  actualMoveOutDate?: string;
+  refundDecision?: "yes" | "no" | null;
+  refundDeductions?: { id: string; description: string; amount: number }[];
+  refundDueDate?: string;
+  refundMarkedSent?: boolean;
+  refundMarkedSentDate?: string;
+  noRefundReason?: string;
 }
 
 interface TenancyFee {
@@ -116,8 +125,9 @@ interface Invoice {
 // ── Mock Data ─────────────────────────────────────────────────────────────────
 
 export const MOCK_TENANCIES: Tenancy[] = [
+  // Case 1: active renewal, no move-out
   {
-    id: "tn-001",
+    id: "tn-m01",
     tenantName: "James Okafor",
     tenantPhone: "+234 803 214 5678",
     propertyName: "Lekki Phase 1 Duplex",
@@ -132,116 +142,133 @@ export const MOCK_TENANCIES: Tenancy[] = [
     status: "outstanding",
     tenantId: "t-001",
     propertyId: "p-001",
+    renewalStatus: "active",
     paymentHistory: [
-      { id: "pay-001", date: "2025-01-05", amount: 1800000, type: "rent", label: "Annual Rent – Jan 2025", method: "Bank Transfer" },
+      { id: "pay-001", date: "2025-01-05", amount: 1800000, type: "rent", label: "Annual Rent - Jan 2025", method: "Bank Transfer" },
       { id: "pay-002", date: "2025-01-05", amount: 90000, type: "deposit", label: "Security Deposit", method: "Bank Transfer" },
     ],
     documents: [
-      { id: "doc-001", name: "Lease Agreement – 2025.pdf", type: "lease", date: "2025-01-01" },
-      { id: "doc-002", name: "Payment Receipt – Jan 2025.pdf", type: "receipt", date: "2025-01-05" },
+      { id: "doc-001", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-01-01" },
+      { id: "doc-002", name: "Payment Receipt - Jan 2025.pdf", type: "receipt", date: "2025-01-05" },
     ],
     whatsappHistory: [
-      { id: "wa-001", direction: "sent", body: "Hi James, your rent payment of ₦1,800,000 has been confirmed. Thank you!", timestamp: "2025-01-05T10:30:00Z" },
+      { id: "wa-001", direction: "sent", body: "Hi James, your rent payment of 1,800,000 has been confirmed. Thank you!", timestamp: "2025-01-05T10:30:00Z" },
       { id: "wa-002", direction: "received", body: "Thank you. Please confirm the outstanding balance.", timestamp: "2025-04-10T09:15:00Z" },
-      { id: "wa-003", direction: "sent", body: "There is an outstanding balance of ₦120,000 for maintenance charges. Please settle at your earliest convenience.", timestamp: "2025-04-10T09:45:00Z" },
+      { id: "wa-003", direction: "sent", body: "There is an outstanding balance of 120,000 for maintenance charges. Please settle at your earliest convenience.", timestamp: "2025-04-10T09:45:00Z" },
     ],
     invoices: [
-      { id: "inv-001", ref: "INV-2025-001", date: "2025-01-01", amount: 1800000, status: "paid", description: "Annual Rent – Jan 2025 to Dec 2025" },
+      { id: "inv-001", ref: "INV-2025-001", date: "2025-01-01", amount: 1800000, status: "paid", description: "Annual Rent - Jan 2025 to Dec 2025" },
       { id: "inv-002", ref: "INV-2025-018", date: "2025-04-01", amount: 120000, status: "overdue", description: "Maintenance Charges Q1 2025" },
     ],
   },
+  // Case 2: renewal deactivated, lease ends soon, no move-out date set
   {
-    id: "tn-002",
+    id: "tn-m02",
     tenantName: "Adaeze Nwosu",
     tenantPhone: "+234 806 332 9910",
     propertyName: "Ikoyi 2-Bed Apartment",
     propertyAddress: "3 Cameron Road, Ikoyi, Lagos",
     landlordName: "Michael Adeyemi",
     tenancyType: "Residential",
-    startDate: "2025-03-15",
-    endDate: "2026-03-14",
+    startDate: "2025-12-31",
+    endDate: "2026-12-31",
     rentAmount: 2400000,
     rentFrequency: "year",
     outstandingBalance: 0,
-    status: "active",
+    status: "expiring_soon",
     tenantId: "t-002",
     propertyId: "p-002",
+    renewalStatus: "deactivated",
+    fees: [
+      { id: "fee-m02-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-12-31" },
+      { id: "fee-m02-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-12-31" },
+    ],
     paymentHistory: [
-      { id: "pay-003", date: "2025-03-15", amount: 2400000, type: "rent", label: "Annual Rent – Mar 2025", method: "Bank Transfer" },
+      { id: "pay-003", date: "2025-12-31", amount: 2400000, type: "rent", label: "Annual Rent - Dec 2025", method: "Bank Transfer" },
     ],
     documents: [
-      { id: "doc-003", name: "Lease Agreement – 2025.pdf", type: "lease", date: "2025-03-15" },
+      { id: "doc-003", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-12-31" },
     ],
     whatsappHistory: [
-      { id: "wa-004", direction: "sent", body: "Welcome, Adaeze! Your tenancy at Ikoyi 2-Bed Apartment begins today. Lease and receipts are attached.", timestamp: "2025-03-15T09:00:00Z" },
+      { id: "wa-004", direction: "sent", body: "Welcome, Adaeze! Your tenancy begins today.", timestamp: "2025-12-31T09:00:00Z" },
     ],
     invoices: [
-      { id: "inv-003", ref: "INV-2025-007", date: "2025-03-15", amount: 2400000, status: "paid", description: "Annual Rent – Mar 2025 to Mar 2026" },
+      { id: "inv-003", ref: "INV-2025-007", date: "2025-12-31", amount: 2400000, status: "paid", description: "Annual Rent - Dec 2025 to Dec 2026" },
     ],
   },
+  // Case 3: renewal deactivated, move-out date set by staff in 10 days
   {
-    id: "tn-003",
+    id: "tn-m03",
     tenantName: "Emmanuel Etim",
     tenantPhone: "+234 812 554 7723",
     propertyName: "Victoria Island Studio",
     propertyAddress: "22 Ozumba Mbadiwe Ave, Victoria Island, Lagos",
     landlordName: "Sarah Johnson",
     tenancyType: "Residential",
-    startDate: "2025-06-01",
-    endDate: "2026-05-31",
+    startDate: "2025-12-31",
+    endDate: "2026-12-31",
+    moveOutDate: "2026-12-19",
+    moveOutDateSetByStaff: true,
     rentAmount: 950000,
     rentFrequency: "year",
     outstandingBalance: 0,
     status: "expiring_soon",
     tenantId: "t-003",
     propertyId: "p-003",
+    renewalStatus: "deactivated",
+    fees: [
+      { id: "fee-m03-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-12-31" },
+      { id: "fee-m03-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-12-31" },
+    ],
     paymentHistory: [
-      { id: "pay-004", date: "2025-06-01", amount: 950000, type: "rent", label: "Annual Rent – Jun 2025", method: "Mobile Transfer" },
+      { id: "pay-004", date: "2025-12-31", amount: 950000, type: "rent", label: "Annual Rent - Dec 2025", method: "Mobile Transfer" },
     ],
     documents: [
-      { id: "doc-004", name: "Lease Agreement – 2025.pdf", type: "lease", date: "2025-06-01" },
-      { id: "doc-005", name: "Payment Receipt – Jun 2025.pdf", type: "receipt", date: "2025-06-01" },
+      { id: "doc-004", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-12-31" },
     ],
     whatsappHistory: [
-      { id: "wa-005", direction: "sent", body: "Hi Emmanuel, a reminder that your tenancy at Victoria Island Studio expires on 31 May 2026. Please let us know if you'd like to renew.", timestamp: "2026-03-01T08:00:00Z" },
-      { id: "wa-006", direction: "received", body: "I would like to renew. Can you send me the new terms?", timestamp: "2026-03-02T11:30:00Z" },
+      { id: "wa-005", direction: "sent", body: "Hi Emmanuel, a reminder that your tenancy at Victoria Island Studio expires on 31 Dec 2026.", timestamp: "2026-11-01T08:00:00Z" },
     ],
     invoices: [
-      { id: "inv-004", ref: "INV-2025-012", date: "2025-06-01", amount: 950000, status: "paid", description: "Annual Rent – Jun 2025 to May 2026" },
+      { id: "inv-004", ref: "INV-2025-012", date: "2025-12-31", amount: 950000, status: "paid", description: "Annual Rent - Dec 2025 to Dec 2026" },
     ],
   },
+  // Case 4: tenant declined renewal, no move-out date
   {
-    id: "tn-004",
-    tenantName: "Chidi Okafor",
+    id: "tn-m04",
+    tenantName: "Chidi Okonkwo",
     tenantPhone: "+234 708 991 2244",
-    propertyName: "Greenfield Towers – Unit 4B",
+    propertyName: "Greenfield Towers - Unit 4B",
     propertyAddress: "9 Walter Carrington Crescent, Lagos Island",
     landlordName: "Adeyemi Holdings Ltd",
     tenancyType: "Residential",
-    startDate: "2023-08-01",
-    endDate: "2025-07-31",
+    startDate: "2025-02-28",
+    endDate: "2027-02-28",
     rentAmount: 1200000,
     rentFrequency: "year",
     outstandingBalance: 0,
-    status: "ended",
+    status: "active",
     tenantId: "t-004",
     propertyId: "p-004",
+    renewalStatus: "tenant_declined",
+    fees: [
+      { id: "fee-m04-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-02-28" },
+      { id: "fee-m04-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-02-28" },
+    ],
     paymentHistory: [
-      { id: "pay-005", date: "2023-08-01", amount: 1200000, type: "rent", label: "Annual Rent – Aug 2023", method: "Bank Transfer" },
-      { id: "pay-006", date: "2024-08-01", amount: 1200000, type: "rent", label: "Annual Rent – Aug 2024", method: "Bank Transfer" },
+      { id: "pay-005", date: "2025-02-28", amount: 1200000, type: "rent", label: "Annual Rent - Feb 2025", method: "Bank Transfer" },
     ],
     documents: [
-      { id: "doc-006", name: "Lease Agreement – 2023.pdf", type: "lease", date: "2023-08-01" },
-      { id: "doc-007", name: "Tenancy End Notice.pdf", type: "other", date: "2025-07-01" },
+      { id: "doc-006", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-02-28" },
     ],
     whatsappHistory: [
-      { id: "wa-007", direction: "sent", body: "Hi Chidi, your tenancy ended on 31 July 2025. Thank you for your time at Greenfield Towers. We hope to have you back.", timestamp: "2025-08-01T09:00:00Z" },
+      { id: "wa-007", direction: "sent", body: "Hi Chidi, we have noted that you declined the renewal offer.", timestamp: "2026-11-01T09:00:00Z" },
     ],
     invoices: [
-      { id: "inv-005", ref: "INV-2023-004", date: "2023-08-01", amount: 1200000, status: "paid", description: "Annual Rent – Aug 2023 to Jul 2024" },
-      { id: "inv-006", ref: "INV-2024-009", date: "2024-08-01", amount: 1200000, status: "paid", description: "Annual Rent – Aug 2024 to Jul 2025" },
+      { id: "inv-005", ref: "INV-2025-004", date: "2025-02-28", amount: 1200000, status: "paid", description: "Annual Rent - Feb 2025 to Feb 2027" },
     ],
   },
+  // Case 5: holdover tenant, rich data
   {
     id: "tn-holdover-1",
     tenantName: "Rahamat Alimi",
@@ -253,12 +280,14 @@ export const MOCK_TENANCIES: Tenancy[] = [
     startDate: "2025-11-24",
     endDate: "2026-11-24",
     moveOutDate: "2026-12-11",
+    moveOutDateSetByStaff: true,
     rentAmount: 500000,
     rentFrequency: "year",
     outstandingBalance: 0,
     status: "holdover",
     tenantId: "t-holdover-1",
     propertyId: "p-holdover-1",
+    renewalStatus: "deactivated",
     fees: [
       { id: "fee-h1-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-11-24" },
       { id: "fee-h1-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-11-24" },
@@ -280,74 +309,255 @@ export const MOCK_TENANCIES: Tenancy[] = [
       { id: "inv-h1-1", ref: "INV-2025-H01", date: "2025-11-24", amount: 500000, status: "paid", description: "Annual Rent - Nov 2025 to Nov 2026" },
     ],
   },
+  // Case 6: holdover, move-out date was yesterday, not confirmed
   {
-    id: "tn-holdover-2",
-    tenantName: "Nkechi Eze",
-    tenantPhone: "+234 811 100 2002",
-    propertyName: "Ibiyinka Court, Unit 5B",
-    propertyAddress: "12 Ibiyinka Olorunbe Close, Ikoyi, Lagos",
+    id: "tn-m06",
+    tenantName: "Folake Adeyemi",
+    tenantPhone: "+234 811 100 2006",
+    propertyName: "Parkview Terrace - Flat 2B",
+    propertyAddress: "5 Gerrard Road, Ikoyi, Lagos",
     landlordName: "Michael Adeyemi",
     tenancyType: "Residential",
-    startDate: "2026-04-30",
-    endDate: "2027-04-30",
-    moveOutDate: "2027-01-31",
-    rentAmount: 650000,
-    rentFrequency: "year",
-    outstandingBalance: 0,
-    status: "active",
-    tenantId: "t-holdover-2",
-    propertyId: "p-holdover-2",
-    fees: [
-      { id: "fee-h2-1", name: "Caution Deposit", amount: 750000, refundable: true, date: "2026-04-30" },
-      { id: "fee-h2-2", name: "Legal Fee", amount: 200000, refundable: false, date: "2026-04-30" },
-    ],
-    moveOutDateHistory: [],
-    paymentHistory: [
-      { id: "pay-h2-1", date: "2026-04-30", amount: 650000, type: "rent", label: "Annual Rent - Apr 2026", method: "Bank Transfer" },
-    ],
-    documents: [
-      { id: "doc-h2-1", name: "Lease Agreement - 2026.pdf", type: "lease", date: "2026-04-30" },
-    ],
-    whatsappHistory: [
-      { id: "wa-h2-1", direction: "sent", body: "Hello Nkechi, we have noted your request to vacate early on 31 Jan 2027, ahead of your lease end date of 30 Apr 2027. We will process the refund of your caution deposit.", timestamp: "2026-12-01T09:00:00Z" },
-    ],
-    invoices: [
-      { id: "inv-h2-1", ref: "INV-2026-H02", date: "2026-04-30", amount: 650000, status: "paid", description: "Annual Rent - Apr 2026 to Apr 2027" },
-    ],
-  },
-  {
-    id: "tn-holdover-3",
-    tenantName: "Emeka Dike",
-    tenantPhone: "+234 811 100 2003",
-    propertyName: "Ibiyinka Court, Unit 1C",
-    propertyAddress: "12 Ibiyinka Olorunbe Close, Ikoyi, Lagos",
-    landlordName: "Sarah Johnson",
-    tenancyType: "Residential",
-    startDate: "2025-10-31",
-    endDate: "2026-10-31",
-    moveOutDate: "2026-12-31",
-    rentAmount: 250000,
+    startDate: "2025-11-30",
+    endDate: "2026-11-30",
+    moveOutDate: "2026-12-08",
+    moveOutDateSetByStaff: true,
+    moveOutConfirmed: false,
+    rentAmount: 600000,
     rentFrequency: "year",
     outstandingBalance: 0,
     status: "holdover",
-    tenantId: "t-holdover-3",
-    propertyId: "p-holdover-3",
+    tenantId: "t-m06",
+    propertyId: "p-m06",
+    renewalStatus: "deactivated",
     fees: [
-      { id: "fee-h3-1", name: "Caution Deposit", amount: 150000, refundable: true, date: "2025-10-31" },
-      { id: "fee-h3-2", name: "Legal Fee", amount: 100000, refundable: false, date: "2025-10-31" },
+      { id: "fee-m06-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-11-30" },
+      { id: "fee-m06-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-11-30" },
     ],
-    moveOutDateHistory: [],
     paymentHistory: [
-      { id: "pay-h3-1", date: "2025-10-31", amount: 250000, type: "rent", label: "Annual Rent - Oct 2025", method: "Mobile Transfer" },
+      { id: "pay-m06-1", date: "2025-11-30", amount: 600000, type: "rent", label: "Annual Rent - Nov 2025", method: "Bank Transfer" },
     ],
     documents: [
-      { id: "doc-h3-1", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-10-31" },
+      { id: "doc-m06-1", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-11-30" },
     ],
     whatsappHistory: [
-      { id: "wa-h3-1", direction: "sent", body: "Dear Emeka, your lease ended on 31 Oct 2026. Occupation charges are accruing daily at approx. ₦9,333/day. Your caution deposit of ₦150,000 has been exceeded. Please arrange to vacate.", timestamp: "2026-11-01T09:00:00Z" },
+      { id: "wa-m06-1", direction: "sent", body: "Dear Folake, your move-out date is 8 Dec 2026. Please vacate by then.", timestamp: "2026-11-25T09:00:00Z" },
     ],
     invoices: [
-      { id: "inv-h3-1", ref: "INV-2025-H03", date: "2025-10-31", amount: 250000, status: "paid", description: "Annual Rent - Oct 2025 to Oct 2026" },
+      { id: "inv-m06-1", ref: "INV-2025-M06", date: "2025-11-30", amount: 600000, status: "paid", description: "Annual Rent - Nov 2025 to Nov 2026" },
+    ],
+  },
+  // Case 7: moved out 2 days ago, confirmed, refund decision pending
+  {
+    id: "tn-m07",
+    tenantName: "Nnamdi Obi",
+    tenantPhone: "+234 811 100 2007",
+    propertyName: "Marina Heights - Unit 12",
+    propertyAddress: "18 Marina Street, Lagos Island",
+    landlordName: "Sarah Johnson",
+    tenancyType: "Residential",
+    startDate: "2025-11-30",
+    endDate: "2026-11-30",
+    moveOutDate: "2026-12-07",
+    moveOutDateSetByStaff: true,
+    moveOutConfirmed: true,
+    actualMoveOutDate: "2026-12-07",
+    refundDecision: null,
+    rentAmount: 750000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "ended",
+    tenantId: "t-m07",
+    propertyId: "p-m07",
+    renewalStatus: "deactivated",
+    fees: [
+      { id: "fee-m07-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-11-30" },
+      { id: "fee-m07-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-11-30" },
+    ],
+    paymentHistory: [
+      { id: "pay-m07-1", date: "2025-11-30", amount: 750000, type: "rent", label: "Annual Rent - Nov 2025", method: "Bank Transfer" },
+    ],
+    documents: [
+      { id: "doc-m07-1", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-11-30" },
+    ],
+    whatsappHistory: [
+      { id: "wa-m07-1", direction: "sent", body: "Dear Nnamdi, we confirm you have vacated as of 7 Dec 2026.", timestamp: "2026-12-07T10:00:00Z" },
+    ],
+    invoices: [
+      { id: "inv-m07-1", ref: "INV-2025-M07", date: "2025-11-30", amount: 750000, status: "paid", description: "Annual Rent - Nov 2025 to Nov 2026" },
+    ],
+  },
+  // Case 8: moved out 3 days ago, refund decision yes, refund due in 4 days
+  {
+    id: "tn-m08",
+    tenantName: "Blessing Chukwu",
+    tenantPhone: "+234 811 100 2008",
+    propertyName: "Oceanview Court",
+    propertyAddress: "27 Kofo Abayomi Street, Victoria Island",
+    landlordName: "Michael Adeyemi",
+    tenancyType: "Residential",
+    startDate: "2025-11-30",
+    endDate: "2026-11-30",
+    moveOutDate: "2026-12-06",
+    moveOutDateSetByStaff: true,
+    moveOutConfirmed: true,
+    actualMoveOutDate: "2026-12-06",
+    refundDecision: "yes",
+    refundDeductions: [],
+    refundDueDate: "2026-12-13",
+    refundMarkedSent: false,
+    rentAmount: 800000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "ended",
+    tenantId: "t-m08",
+    propertyId: "p-m08",
+    renewalStatus: "deactivated",
+    fees: [
+      { id: "fee-m08-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-11-30" },
+      { id: "fee-m08-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-11-30" },
+    ],
+    paymentHistory: [
+      { id: "pay-m08-1", date: "2025-11-30", amount: 800000, type: "rent", label: "Annual Rent - Nov 2025", method: "Bank Transfer" },
+    ],
+    documents: [
+      { id: "doc-m08-1", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-11-30" },
+    ],
+    whatsappHistory: [
+      { id: "wa-m08-1", direction: "sent", body: "Dear Blessing, we confirm you have vacated. Your caution deposit refund is being processed.", timestamp: "2026-12-06T10:00:00Z" },
+    ],
+    invoices: [
+      { id: "inv-m08-1", ref: "INV-2025-M08", date: "2025-11-30", amount: 800000, status: "paid", description: "Annual Rent - Nov 2025 to Nov 2026" },
+    ],
+  },
+  // Case 9: moved out 10 days ago, refund overdue by 3 days (today 2026-12-09, due 2026-12-06)
+  {
+    id: "tn-m09",
+    tenantName: "Tunde Fashola",
+    tenantPhone: "+234 811 100 2009",
+    propertyName: "Chevron Drive Duplex",
+    propertyAddress: "11 Chevron Drive, Lekki",
+    landlordName: "Funke Balogun",
+    tenancyType: "Residential",
+    startDate: "2025-11-15",
+    endDate: "2026-11-15",
+    moveOutDate: "2026-11-29",
+    moveOutDateSetByStaff: true,
+    moveOutConfirmed: true,
+    actualMoveOutDate: "2026-11-29",
+    refundDecision: "yes",
+    refundDeductions: [
+      { id: "ded-1", description: "Painting works", amount: 50000 },
+    ],
+    refundDueDate: "2026-12-06",
+    refundMarkedSent: false,
+    rentAmount: 900000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "ended",
+    tenantId: "t-m09",
+    propertyId: "p-m09",
+    renewalStatus: "deactivated",
+    fees: [
+      { id: "fee-m09-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-11-15" },
+      { id: "fee-m09-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-11-15" },
+    ],
+    paymentHistory: [
+      { id: "pay-m09-1", date: "2025-11-15", amount: 900000, type: "rent", label: "Annual Rent - Nov 2025", method: "Bank Transfer" },
+    ],
+    documents: [
+      { id: "doc-m09-1", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-11-15" },
+    ],
+    whatsappHistory: [
+      { id: "wa-m09-1", direction: "sent", body: "Dear Tunde, we confirm you have vacated. Your refund is being processed.", timestamp: "2026-11-29T10:00:00Z" },
+    ],
+    invoices: [
+      { id: "inv-m09-1", ref: "INV-2025-M09", date: "2025-11-15", amount: 900000, status: "paid", description: "Annual Rent - Nov 2025 to Nov 2026" },
+    ],
+  },
+  // Case 10: refund sent
+  {
+    id: "tn-m10",
+    tenantName: "Chioma Okafor",
+    tenantPhone: "+234 811 100 2010",
+    propertyName: "Banana Island Villa",
+    propertyAddress: "6 Ocean Parade, Banana Island, Ikoyi",
+    landlordName: "Kola Adeyanju",
+    tenancyType: "Residential",
+    startDate: "2025-10-31",
+    endDate: "2026-10-31",
+    moveOutDate: "2026-11-01",
+    moveOutDateSetByStaff: true,
+    moveOutConfirmed: true,
+    actualMoveOutDate: "2026-11-01",
+    refundDecision: "yes",
+    refundDeductions: [],
+    refundDueDate: "2026-11-08",
+    refundMarkedSent: true,
+    refundMarkedSentDate: "2026-11-07",
+    rentAmount: 650000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "ended",
+    tenantId: "t-m10",
+    propertyId: "p-m10",
+    renewalStatus: "deactivated",
+    fees: [
+      { id: "fee-m10-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-10-31" },
+      { id: "fee-m10-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-10-31" },
+    ],
+    paymentHistory: [
+      { id: "pay-m10-1", date: "2025-10-31", amount: 650000, type: "rent", label: "Annual Rent - Oct 2025", method: "Bank Transfer" },
+    ],
+    documents: [
+      { id: "doc-m10-1", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-10-31" },
+    ],
+    whatsappHistory: [
+      { id: "wa-m10-1", direction: "sent", body: "Dear Chioma, your caution deposit refund has been sent.", timestamp: "2026-11-07T10:00:00Z" },
+    ],
+    invoices: [
+      { id: "inv-m10-1", ref: "INV-2025-M10", date: "2025-10-31", amount: 650000, status: "paid", description: "Annual Rent - Oct 2025 to Oct 2026" },
+    ],
+  },
+  // Case 11: no refund decision recorded
+  {
+    id: "tn-m11",
+    tenantName: "Sule Ibrahim",
+    tenantPhone: "+234 811 100 2011",
+    propertyName: "Magodo Phase 2 Terrace",
+    propertyAddress: "42 CMD Road, Magodo, Lagos",
+    landlordName: "Ibrahim Sanni",
+    tenancyType: "Residential",
+    startDate: "2025-10-31",
+    endDate: "2026-10-31",
+    moveOutDate: "2026-11-15",
+    moveOutDateSetByStaff: true,
+    moveOutConfirmed: true,
+    actualMoveOutDate: "2026-11-15",
+    refundDecision: "no",
+    noRefundReason: "Deposit forfeited due to unpaid damages to property during tenancy.",
+    rentAmount: 700000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "ended",
+    tenantId: "t-m11",
+    propertyId: "p-m11",
+    renewalStatus: "deactivated",
+    fees: [
+      { id: "fee-m11-1", name: "Caution Deposit", amount: 500000, refundable: true, date: "2025-10-31" },
+      { id: "fee-m11-2", name: "Legal Fee", amount: 30000, refundable: false, date: "2025-10-31" },
+    ],
+    paymentHistory: [
+      { id: "pay-m11-1", date: "2025-10-31", amount: 700000, type: "rent", label: "Annual Rent - Oct 2025", method: "Bank Transfer" },
+    ],
+    documents: [
+      { id: "doc-m11-1", name: "Lease Agreement - 2025.pdf", type: "lease", date: "2025-10-31" },
+    ],
+    whatsappHistory: [
+      { id: "wa-m11-1", direction: "sent", body: "Dear Sule, regarding your caution deposit, please see our decision letter.", timestamp: "2026-11-16T10:00:00Z" },
+    ],
+    invoices: [
+      { id: "inv-m11-1", ref: "INV-2025-M11", date: "2025-10-31", amount: 700000, status: "paid", description: "Annual Rent - Oct 2025 to Oct 2026" },
     ],
   },
   ...generateMockTenancies(),
@@ -451,6 +661,7 @@ function generateMockTenancies(): Tenancy[] {
       status,
       tenantId,
       propertyId,
+      renewalStatus: "active" as const,
       paymentHistory: [
         {
           id: `pay-gen-${n}`,
@@ -490,11 +701,11 @@ function generateMockTenancies(): Tenancy[] {
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
-function fmtCurrency(n: number) {
+export function fmtCurrency(n: number) {
   return "₦" + n.toLocaleString("en-NG");
 }
 
-function fmtDate(iso: string) {
+export function fmtDate(iso: string) {
   return new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
@@ -511,27 +722,59 @@ const STATUS_CONFIG = {
   holdover: { label: "Holdover", bg: "bg-gray-100", text: "text-gray-600", dot: "bg-gray-400" },
 };
 
-const MOCK_TODAY = "2026-12-08";
+export const MOCK_TODAY = "2026-12-09";
+const REFUND_DAYS_AFTER_MOVE_OUT = 7;
 
-function isTenancyHoldover(t: Tenancy): boolean {
-  if (!t.moveOutDate) return false;
+// MOCK: backend calculates this
+export function isTenancyHoldover(t: Tenancy): boolean {
+  const moveOut = t.moveOutDate;
+  if (!moveOut) return false;
   const today = new Date(MOCK_TODAY);
   const leaseEnd = new Date(t.endDate);
-  const moveOut = new Date(t.moveOutDate);
-  return moveOut > leaseEnd && today > leaseEnd && today <= moveOut;
+  const moveOutD = new Date(moveOut);
+  return moveOutD > leaseEnd && today > leaseEnd && today <= moveOutD;
 }
 
-function isTenancyEarlyMoveOut(t: Tenancy): boolean {
+// MOCK: backend calculates this
+export function isTenancyEarlyMoveOut(t: Tenancy): boolean {
   if (!t.moveOutDate) return false;
   return new Date(t.moveOutDate) < new Date(t.endDate);
 }
 
-
-function calcTenancyEarlyRefund(t: Tenancy) {
+// MOCK: backend calculates this
+export function calcTenancyEarlyRefund(t: Tenancy) {
   if (!isTenancyEarlyMoveOut(t)) return null;
   const refundableDeposits = (t.fees ?? []).filter((f) => f.refundable);
   const totalRefund = refundableDeposits.reduce((s, f) => s + f.amount, 0);
   return { refundableDeposits, totalRefund };
+}
+
+// MOCK: backend calculates this
+export function isInMoveOutPipeline(t: Tenancy): boolean {
+  return t.renewalStatus !== "active";
+}
+
+// MOCK: backend calculates this
+export type MoveOutStage = "moving_out" | "needs_date" | "awaiting_confirmation" | "refund_decision" | "refund_due" | "completed";
+export function getMoveOutStage(t: Tenancy): MoveOutStage | null {
+  if (!isInMoveOutPipeline(t)) return null;
+  if (t.moveOutConfirmed) {
+    if (t.refundDecision === null || t.refundDecision === undefined) return "refund_decision";
+    if (t.refundDecision === "no") return "completed";
+    // refundDecision === "yes"
+    if (t.refundMarkedSent) return "completed";
+    return "refund_due";
+  }
+  const today = new Date(MOCK_TODAY);
+  const moveOutDate = new Date(t.moveOutDate ?? t.endDate);
+  if (moveOutDate <= today) return "awaiting_confirmation";
+  if (!t.moveOutDateSetByStaff) return "needs_date";
+  return "moving_out";
+}
+
+// MOCK: backend calculates this
+export function getEffectiveMoveOutDate(t: Tenancy): string {
+  return t.moveOutDate ?? t.endDate;
 }
 
 // ── Billing overrides (in-memory, shared across list + detail) ────────────────
@@ -1422,32 +1665,72 @@ function TenancyDetailScreen({
   const [showInvoiceModal, setShowInvoiceModal] = useState(false);
   const [invoiceStep, setInvoiceStep] = useState<"form" | "preview">("form");
 
-  // Holdover local state
-  const [localMoveOutDate, setLocalMoveOutDate] = useState<string | undefined>(tenancy.moveOutDate);
+  // Keep localFees for early move-out section
   const [localFees, setLocalFees] = useState<TenancyFee[]>(tenancy.fees ?? []);
-  const moveOutTriggerRef = useRef<HTMLButtonElement>(null);
-  const [showMoveOutDrawer, setShowMoveOutDrawer] = useState(false);
-  const [moveOutStep, setMoveOutStep] = useState<"form" | "confirm">("form");
-  const [moveOutDateInput, setMoveOutDateInput] = useState("");
-  const [moveOutReason, setMoveOutReason] = useState("");
-  const [moveOutErrors, setMoveOutErrors] = useState({ date: "", reason: "" });
-  const [isSavingMoveOut, setIsSavingMoveOut] = useState(false);
-  const [showAddFeeDialog, setShowAddFeeDialog] = useState(false);
-  const [feeForm, setFeeForm] = useState({ name: "", amount: "", refundable: false });
-  const [feeErrors, setFeeErrors] = useState({ name: "", amount: "" });
-  const [showRefundDialog, setShowRefundDialog] = useState(false);
-  const [refundStep, setRefundStep] = useState<"form" | "confirm">("form");
+
+  // Renewal
+  const [localRenewalStatus, setLocalRenewalStatus] = useState<Tenancy["renewalStatus"]>(tenancy.renewalStatus ?? "active");
+  const [showDeactivateRenewalDialog, setShowDeactivateRenewalDialog] = useState(false);
+  const deactivateRenewalTriggerRef = useRef<HTMLButtonElement>(null);
+
+  // Move-out
+  const [localMoveOutDate, setLocalMoveOutDate] = useState<string | undefined>(tenancy.moveOutDate);
+  const [localMoveOutDateSetByStaff, setLocalMoveOutDateSetByStaff] = useState<boolean>(tenancy.moveOutDateSetByStaff ?? false);
+  const [localMoveOutConfirmed, setLocalMoveOutConfirmed] = useState<boolean>(tenancy.moveOutConfirmed ?? false);
+  const [localActualMoveOutDate, setLocalActualMoveOutDate] = useState<string | undefined>(tenancy.actualMoveOutDate);
+  const [showSetMoveOutDialog, setShowSetMoveOutDialog] = useState(false);
+  const setMoveOutTriggerRef = useRef<HTMLButtonElement>(null);
+  const [showConfirmMoveOutDialog, setShowConfirmMoveOutDialog] = useState(false);
+  const confirmMoveOutTriggerRef = useRef<HTMLButtonElement>(null);
+  const [confirmMoveOutDateInput, setConfirmMoveOutDateInput] = useState("");
+  const [confirmMoveOutError, setConfirmMoveOutError] = useState("");
+  const [isConfirmingMoveOut, setIsConfirmingMoveOut] = useState(false);
+  const [notYetPressed, setNotYetPressed] = useState(false);
+
+  // Set move-out date dialog state
+  const [setMoveOutDateInput, setSetMoveOutDateInput] = useState("");
+  const [setMoveOutReason, setSetMoveOutReason] = useState("");
+  const [setMoveOutErrors, setSetMoveOutErrors] = useState({ date: "", reason: "" });
+  const [isSavingSetMoveOut, setIsSavingSetMoveOut] = useState(false);
+
+  // Refund
+  const [localRefundDecision, setLocalRefundDecision] = useState<"yes" | "no" | null | undefined>(tenancy.refundDecision);
+  const [localRefundDeductions, setLocalRefundDeductions] = useState<{ id: string; description: string; amount: number }[]>(tenancy.refundDeductions ?? []);
+  const [localRefundDueDate, setLocalRefundDueDate] = useState<string | undefined>(tenancy.refundDueDate);
+  const [localRefundMarkedSent, setLocalRefundMarkedSent] = useState<boolean>(tenancy.refundMarkedSent ?? false);
+  const [localRefundMarkedSentDate, setLocalRefundMarkedSentDate] = useState<string | undefined>(tenancy.refundMarkedSentDate);
+  const [localNoRefundReason, setLocalNoRefundReason] = useState<string>(tenancy.noRefundReason ?? "");
+  const [showRefundQuestionDialog, setShowRefundQuestionDialog] = useState(false);
+  const startRefundTriggerRef = useRef<HTMLButtonElement>(null);
+  const [showYesRefundDialog, setShowYesRefundDialog] = useState(false);
+  const [showNoRefundDialog, setShowNoRefundDialog] = useState(false);
+  const [noRefundReasonInput, setNoRefundReasonInput] = useState("");
+  const [noRefundReasonError, setNoRefundReasonError] = useState("");
+  const [newDeductionDesc, setNewDeductionDesc] = useState("");
+  const [newDeductionAmount, setNewDeductionAmount] = useState("");
+  const [refundDueDateInput, setRefundDueDateInput] = useState("");
   const [isSendingRefund, setIsSendingRefund] = useState(false);
 
+  // Computed values
   const effectiveMoveOut = localMoveOutDate ?? null;
   const isHoldover = isTenancyHoldover({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined });
   const isEarlyMoveOut = isTenancyEarlyMoveOut({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined });
   const earlyMoveOutRefund = calcTenancyEarlyRefund({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined, fees: localFees });
+  const moveOutAwaitingConfirmation = !localMoveOutConfirmed && (() => {
+    const today = new Date(MOCK_TODAY);
+    const moveOut = new Date(effectiveMoveOut ?? tenancy.endDate);
+    return moveOut <= today;
+  })();
+  const causesCautionDeposit = localFees.find((f) => f.refundable);
+  const causesFees = localFees.some((f) => f.refundable);
+  const totalDeductions = localRefundDeductions.reduce((s, d) => s + d.amount, 0);
+  const refundAmount = causesCautionDeposit ? causesCautionDeposit.amount - totalDeductions : 0;
+  const deductionsExceedDeposit = refundAmount < 0;
 
   const moveOutPreview = (() => {
-    if (!moveOutDateInput) return null;
+    if (!setMoveOutDateInput) return null;
     const leaseEnd = new Date(tenancy.endDate);
-    const moveOut = new Date(moveOutDateInput);
+    const moveOut = new Date(setMoveOutDateInput);
     const today = new Date(MOCK_TODAY);
     if (moveOut > leaseEnd && today > leaseEnd) {
       const holdoverStart = new Date(leaseEnd);
@@ -1457,57 +1740,95 @@ function TenancyDetailScreen({
       const dailyRate = Math.round((tenancy.rentAmount + 50000) / 30);
       return { scenario: "holdover" as const, days, dailyRate, accrued: days * dailyRate };
     }
+    if (moveOut.getTime() === leaseEnd.getTime()) return { scenario: "same" as const };
     if (moveOut < leaseEnd) return { scenario: "early" as const };
-    return { scenario: "same" as const };
+    return { scenario: "holdover_future" as const };
   })();
 
-  const validateMoveOutForm = () => {
+  // Handlers
+  function handleDeactivateRenewal() {
+    setLocalRenewalStatus("deactivated");
+    setShowDeactivateRenewalDialog(false);
+    setTimeout(() => deactivateRenewalTriggerRef.current?.focus(), 100);
+    toast.success("Renewal deactivated");
+  }
+
+  function handleReactivateRenewal() {
+    setLocalRenewalStatus("active");
+    toast.success("Renewal reactivated");
+  }
+
+  async function handleSaveSetMoveOut() {
     const errs = { date: "", reason: "" };
-    let valid = true;
-    if (!moveOutDateInput) { errs.date = "Date is required"; valid = false; }
-    if (!moveOutReason.trim()) { errs.reason = "Reason is required"; valid = false; }
-    else if (moveOutReason.trim().length < 10) { errs.reason = "Please provide more detail (at least 10 characters)"; valid = false; }
-    setMoveOutErrors(errs);
-    return valid;
-  };
+    if (!setMoveOutDateInput) { errs.date = "Date is required"; }
+    const leaseEnd = new Date(tenancy.endDate);
+    const moveOut = new Date(setMoveOutDateInput);
+    const today = new Date(MOCK_TODAY);
+    const maxDate = new Date(leaseEnd);
+    maxDate.setFullYear(maxDate.getFullYear() + 1);
+    if (setMoveOutDateInput && moveOut < today) { errs.date = "Date cannot be in the past"; }
+    if (setMoveOutDateInput && moveOut > maxDate) { errs.date = "Date cannot be more than 12 months after lease end"; }
+    const isSameAsLeaseEnd = setMoveOutDateInput && moveOut.getTime() === leaseEnd.getTime();
+    if (!isSameAsLeaseEnd && !setMoveOutReason.trim()) { errs.reason = "Reason is required when the date differs from the lease end date"; }
+    setSetMoveOutErrors(errs);
+    if (errs.date || errs.reason) return;
+    setIsSavingSetMoveOut(true);
+    await new Promise((r) => setTimeout(r, 600));
+    setLocalMoveOutDate(setMoveOutDateInput);
+    setLocalMoveOutDateSetByStaff(true);
+    setIsSavingSetMoveOut(false);
+    setShowSetMoveOutDialog(false);
+    setSetMoveOutDateInput("");
+    setSetMoveOutReason("");
+    setTimeout(() => setMoveOutTriggerRef.current?.focus(), 100);
+    toast.success("Move-out date saved");
+  }
 
-  const handleSaveMoveOutDate = async () => {
-    setIsSavingMoveOut(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setLocalMoveOutDate(moveOutDateInput);
-    setIsSavingMoveOut(false);
-    setShowMoveOutDrawer(false);
-    setMoveOutStep("form");
-    setMoveOutDateInput("");
-    setMoveOutReason("");
-    toast.success("Move-out date updated");
-    setTimeout(() => moveOutTriggerRef.current?.focus(), 100);
-  };
+  async function handleConfirmMoveOut() {
+    if (!confirmMoveOutDateInput) { setConfirmMoveOutError("Date is required"); return; }
+    const today = new Date(MOCK_TODAY);
+    const d = new Date(confirmMoveOutDateInput);
+    if (d > today) { setConfirmMoveOutError("Date cannot be in the future"); return; }
+    setIsConfirmingMoveOut(true);
+    await new Promise((r) => setTimeout(r, 600));
+    setLocalMoveOutConfirmed(true);
+    setLocalActualMoveOutDate(confirmMoveOutDateInput);
+    setIsConfirmingMoveOut(false);
+    setShowConfirmMoveOutDialog(false);
+    setTimeout(() => confirmMoveOutTriggerRef.current?.focus(), 100);
+    toast.success("Tenant marked as moved out");
+  }
 
-  const handleAddFee = () => {
-    const errs = { name: "", amount: "" };
-    let valid = true;
-    if (!feeForm.name.trim()) { errs.name = "Fee name is required"; valid = false; }
-    const n = parseFloat(feeForm.amount.replace(/,/g, ""));
-    if (!feeForm.amount.trim()) { errs.amount = "Amount is required"; valid = false; }
-    else if (isNaN(n) || n <= 0) { errs.amount = "Enter a valid amount"; valid = false; }
-    setFeeErrors(errs);
-    if (!valid) return;
-    setLocalFees((prev) => [...prev, { id: `fee-${Date.now()}`, name: feeForm.name.trim(), amount: n, refundable: feeForm.refundable, date: MOCK_TODAY }]);
-    setFeeForm({ name: "", amount: "", refundable: false });
-    setFeeErrors({ name: "", amount: "" });
-    setShowAddFeeDialog(false);
-    toast.success("Fee added");
-  };
-
-  const handleSendRefund = async () => {
+  async function handleSendRefund() {
+    if (deductionsExceedDeposit) return;
+    const dueDate = refundDueDateInput || (() => {
+      if (!localActualMoveOutDate) return "";
+      const d = new Date(localActualMoveOutDate);
+      d.setDate(d.getDate() + REFUND_DAYS_AFTER_MOVE_OUT);
+      return d.toISOString().split("T")[0];
+    })();
     setIsSendingRefund(true);
     await new Promise((r) => setTimeout(r, 800));
+    setLocalRefundDecision("yes");
+    setLocalRefundDueDate(dueDate);
     setIsSendingRefund(false);
-    setShowRefundDialog(false);
-    setRefundStep("form");
+    setShowYesRefundDialog(false);
     toast.success("Refund initiated");
-  };
+  }
+
+  async function handleConfirmNoRefund() {
+    if (!noRefundReasonInput.trim()) { setNoRefundReasonError("Reason is required"); return; }
+    setLocalRefundDecision("no");
+    setLocalNoRefundReason(noRefundReasonInput);
+    setShowNoRefundDialog(false);
+    toast.success("No-refund decision recorded");
+  }
+
+  function handleMarkRefundSent() {
+    setLocalRefundMarkedSent(true);
+    setLocalRefundMarkedSentDate(MOCK_TODAY);
+    toast.success("Refund marked as sent");
+  }
   const [invoiceForm, setInvoiceForm] = useState<{
     items: { feeName: string; amount: string }[];
     dueDate: Date | null;
@@ -1621,16 +1942,22 @@ function TenancyDetailScreen({
                   >
                     <span>{tenancy.tenantName}</span>
                   </button>
-                  {isHoldover && (
+                  {localMoveOutConfirmed && (
+                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
+                      Moved out
+                    </span>
+                  )}
+                  {!localMoveOutConfirmed && isHoldover && (
                     <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
                       Holdover
                     </span>
                   )}
                 </div>
-                {isHoldover && effectiveMoveOut && (
-                  <p className="text-xs text-gray-400 mb-1">
-                    Holdover until {new Date(effectiveMoveOut).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
-                  </p>
+                {localMoveOutConfirmed && localActualMoveOutDate && (
+                  <p className="text-xs text-gray-400 mb-1">Moved out {fmtDate(localActualMoveOutDate)}</p>
+                )}
+                {!localMoveOutConfirmed && isHoldover && effectiveMoveOut && (
+                  <p className="text-xs text-gray-400 mb-1">Holdover until {fmtDate(effectiveMoveOut)}</p>
                 )}
                 <button
                   onClick={() => router.push(`/${userRole}/property-detail/${tenancy.propertyId}`)}
@@ -1673,6 +2000,25 @@ function TenancyDetailScreen({
               )}
             </div>
 
+            {/* Renewal status line */}
+            <div className="flex items-center gap-3 mb-4">
+              <span className="text-xs text-gray-400">
+                Renewal: {localRenewalStatus === "active" ? "Active" : localRenewalStatus === "tenant_declined" ? "Declined by tenant" : "Deactivated"}
+              </span>
+              {localRenewalStatus === "active" && !localMoveOutConfirmed && !readOnly && (
+                <button ref={deactivateRenewalTriggerRef} onClick={() => setShowDeactivateRenewalDialog(true)}
+                  className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
+                  Deactivate renewal
+                </button>
+              )}
+              {localRenewalStatus === "deactivated" && !localMoveOutConfirmed && !readOnly && (
+                <button onClick={handleReactivateRenewal}
+                  className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
+                  Reactivate renewal
+                </button>
+              )}
+            </div>
+
             {/* Tenancy info grid */}
             <div className="mb-4 grid grid-cols-2 sm:grid-cols-3 gap-x-20 gap-y-6">
               <div>
@@ -1687,25 +2033,55 @@ function TenancyDetailScreen({
                 <p className="text-xs text-gray-400 mb-1">Lease End Date</p>
                 <p className="text-sm text-gray-900 font-medium">{fmtDate(tenancy.endDate)}</p>
               </div>
-              {effectiveMoveOut && (
+            </div>
+
+            {/* Move-out date row */}
+            <div className="mb-4">
+              {localMoveOutConfirmed ? (
                 <div>
-                  <p className="text-xs text-gray-400 mb-1">Move-out Date</p>
-                  <p className={`text-sm font-medium ${isHoldover ? "text-orange-600" : "text-gray-900"}`}>
-                    {fmtDate(effectiveMoveOut)}
-                  </p>
+                  <p className="text-xs text-gray-400 mb-1">Move-out date</p>
+                  <p className="text-sm text-gray-900 font-medium">{fmtDate(localActualMoveOutDate ?? getEffectiveMoveOutDate({ ...tenancy, moveOutDate: localMoveOutDate }))}</p>
+                </div>
+              ) : (
+                <div className="flex items-start gap-3 flex-wrap">
+                  <div>
+                    <p className="text-xs text-gray-400 mb-1">Move-out date</p>
+                    <p className={`text-sm font-medium ${isHoldover ? "text-orange-600" : "text-gray-900"}`}>
+                      {localMoveOutDateSetByStaff && localMoveOutDate ? fmtDate(localMoveOutDate) : (fmtDate(tenancy.endDate) + " (default)")}
+                    </p>
+                  </div>
+                  {(localRenewalStatus !== "active" || new Date(tenancy.endDate) < new Date(MOCK_TODAY)) && !readOnly && (
+                    <button
+                      ref={setMoveOutTriggerRef}
+                      onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutReason(""); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
+                      className="mt-4 text-xs font-medium text-[#FF5000] hover:underline border border-[#FF5000] rounded-lg px-3 py-1.5 shrink-0"
+                    >
+                      {localMoveOutDateSetByStaff ? "Change move-out date" : "Set move-out date"}
+                    </button>
+                  )}
                 </div>
               )}
             </div>
 
-            {!readOnly && (
-              <div className="mb-8">
-                <button
-                  ref={moveOutTriggerRef}
-                  onClick={() => { setMoveOutStep("form"); setMoveOutDateInput(localMoveOutDate ?? ""); setMoveOutReason(""); setShowMoveOutDrawer(true); }}
-                  className="text-xs font-medium text-[#FF5000] hover:underline border border-[#FF5000] rounded-lg px-3 py-1.5"
-                >
-                  Change move-out date
-                </button>
+            {/* Awaiting confirmation banner */}
+            {moveOutAwaitingConfirmation && !localMoveOutConfirmed && (
+              <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                <p className="text-sm text-gray-600">Has the tenant moved out?</p>
+                <div className="flex gap-2">
+                  <button
+                    ref={confirmMoveOutTriggerRef}
+                    onClick={() => { setConfirmMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setConfirmMoveOutError(""); setShowConfirmMoveOutDialog(true); }}
+                    className="text-xs font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-3 py-1.5"
+                  >
+                    Yes, moved out
+                  </button>
+                  <button
+                    onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutReason(""); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
+                    className="text-xs font-medium text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50"
+                  >
+                    Not yet
+                  </button>
+                </div>
               </div>
             )}
 
@@ -1728,37 +2104,77 @@ function TenancyDetailScreen({
               </div>
             </div>
 
-            {/* Refundable Fees */}
-            {isHoldover && localFees.some((f) => f.refundable) && (
+            {/* Fees section */}
+            {causesCautionDeposit && (
               <div className="mb-8 pt-6 border-t border-gray-100">
-                <p className="text-xl font-bold text-gray-900 mb-4">Refundable Fees</p>
-                <div className="space-y-1">
+                <p className="text-xl font-bold text-gray-900 mb-4">Fees</p>
+                <div className="space-y-2">
                   {localFees.filter((f) => f.refundable).map((f) => (
-                    <div key={f.id} className="flex justify-between text-sm items-center">
-                      <span className="text-gray-700">{f.name}</span>
-                      <span className="text-gray-900">{fmtCurrency(f.amount)}</span>
+                    <div key={f.id}>
+                      <div className="flex justify-between text-sm items-center">
+                        <span className="text-gray-700">
+                          {f.name}
+                          <span className="ml-2 text-xs text-gray-400">(Refundable)</span>
+                        </span>
+                        <span className="text-gray-900 font-medium">{fmtCurrency(f.amount)}</span>
+                      </div>
+                      {/* Refund status line */}
+                      <div className="mt-1 flex items-center gap-3">
+                        {!localMoveOutConfirmed && (
+                          <span className="text-xs text-gray-400">Refund decision after move-out</span>
+                        )}
+                        {localMoveOutConfirmed && (localRefundDecision === null || localRefundDecision === undefined) && !readOnly && (
+                          <button
+                            ref={startRefundTriggerRef}
+                            onClick={() => setShowRefundQuestionDialog(true)}
+                            className="text-xs font-medium text-[#FF5000] hover:underline"
+                          >
+                            Start refund
+                          </button>
+                        )}
+                        {localMoveOutConfirmed && localRefundDecision === "yes" && !localRefundMarkedSent && (() => {
+                          const today = new Date(MOCK_TODAY);
+                          const dueDate = localRefundDueDate ? new Date(localRefundDueDate) : null;
+                          const isOverdue = dueDate && dueDate < today;
+                          const daysOverdue = dueDate ? Math.round((today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)) : 0;
+                          return (
+                            <div className="flex items-center gap-3 flex-wrap">
+                              {isOverdue ? (
+                                <span className="text-xs font-medium text-red-600">Refund overdue by {daysOverdue} {daysOverdue === 1 ? "day" : "days"}</span>
+                              ) : (
+                                <span className="text-xs text-gray-500">Refund due {dueDate ? fmtDate(localRefundDueDate!) : ""}</span>
+                              )}
+                              {!readOnly && (
+                                <button onClick={handleMarkRefundSent} className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
+                                  Mark as refunded
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
+                        {localMoveOutConfirmed && localRefundDecision === "yes" && localRefundMarkedSent && (
+                          <span className="text-xs text-gray-500">Refunded {localRefundMarkedSentDate ? fmtDate(localRefundMarkedSentDate) : ""}</span>
+                        )}
+                        {localMoveOutConfirmed && localRefundDecision === "no" && (
+                          <div>
+                            <span className="text-xs text-gray-500">No refund</span>
+                            {localNoRefundReason && <p className="text-xs text-gray-400 mt-0.5">{localNoRefundReason}</p>}
+                          </div>
+                        )}
+                      </div>
                     </div>
                   ))}
                 </div>
               </div>
             )}
 
-            {/* Early move-out refund */}
+            {/* Refund for unused days (early move-out) */}
             {isEarlyMoveOut && earlyMoveOutRefund && earlyMoveOutRefund.totalRefund > 0 && (
               <div className="mb-8 pt-6 border-t border-gray-100">
                 <div className="flex items-center justify-between mb-4">
                   <div>
-                    <p className="text-xl font-bold text-gray-900">Early Move-Out</p>
-                    <p className="text-xs text-gray-400 mt-0.5">Internal only</p>
+                    <p className="text-xl font-bold text-gray-900">Refund for unused days</p>
                   </div>
-                  {!readOnly && (
-                    <button
-                      onClick={() => { setRefundStep("form"); setShowRefundDialog(true); }}
-                      className="text-xs font-medium text-white bg-[#FF5000] hover:bg-[#E64500] rounded-lg px-3 py-1.5"
-                    >
-                      Start refund
-                    </button>
-                  )}
                 </div>
                 <div className="space-y-2">
                   {earlyMoveOutRefund.refundableDeposits.map((f) => (
@@ -2152,153 +2568,184 @@ function TenancyDetailScreen({
         currentExpiryDate={tenancy.endDate}
       />
 
-      {/* Change move-out date Sheet */}
-      <Sheet open={showMoveOutDrawer} onOpenChange={(open) => { if (!open) { setShowMoveOutDrawer(false); setMoveOutStep("form"); } }}>
-        <SheetContent side="right" className="w-full sm:max-w-md">
-          <SheetHeader>
-            <SheetTitle>Change Move-out Date</SheetTitle>
-          </SheetHeader>
-          <div className="mt-6 space-y-4">
-            {moveOutStep === "form" ? (
-              <>
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1 block">New move-out date</label>
-                  <input
-                    type="date"
-                    value={moveOutDateInput}
-                    onChange={(e) => setMoveOutDateInput(e.target.value)}
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
-                  />
-                  {moveOutErrors.date && <p className="text-xs text-red-500 mt-1">{moveOutErrors.date}</p>}
-                </div>
-                {moveOutDateInput && moveOutPreview && (
-                  <div className="text-xs rounded-lg p-3 bg-gray-50 border border-gray-100">
-                    {moveOutPreview.scenario === "holdover" && (
-                      <p className="text-orange-600">Holdover: {moveOutPreview.days} days at {fmtCurrency(moveOutPreview.dailyRate)}/day = {fmtCurrency(moveOutPreview.accrued)} accrued</p>
-                    )}
-                    {moveOutPreview.scenario === "early" && (
-                      <p className="text-blue-600">Early move-out: refund of refundable deposits will apply</p>
-                    )}
-                    {moveOutPreview.scenario === "same" && (
-                      <p className="text-gray-500">Move-out on lease end date: no holdover or early exit</p>
-                    )}
-                  </div>
-                )}
-                <div>
-                  <label className="text-sm font-medium text-gray-700 mb-1 block">Reason <span className="text-gray-400 font-normal">(required)</span></label>
-                  <textarea
-                    value={moveOutReason}
-                    onChange={(e) => setMoveOutReason(e.target.value.slice(0, 300))}
-                    rows={3}
-                    placeholder="Explain the reason for this change"
-                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm resize-none focus:outline-none focus:border-[#FF5000]"
-                  />
-                  <div className="flex justify-between mt-1">
-                    {moveOutErrors.reason ? <p className="text-xs text-red-500">{moveOutErrors.reason}</p> : <span />}
-                    <span className="text-xs text-gray-400">{moveOutReason.length}/300</span>
-                  </div>
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button onClick={() => setShowMoveOutDrawer(false)} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-                  <button onClick={() => { if (validateMoveOutForm()) setMoveOutStep("confirm"); }} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg py-2 text-sm font-medium">Review</button>
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="rounded-lg bg-gray-50 border border-gray-100 p-4 space-y-2 text-sm">
-                  <div className="flex justify-between">
-                    <span className="text-gray-500">New move-out date</span>
-                    <span className="font-medium">{fmtDate(moveOutDateInput)}</span>
-                  </div>
-                  <div className="pt-2 border-t border-gray-200">
-                    <span className="text-gray-500">Reason</span>
-                    <p className="mt-1 text-gray-700">{moveOutReason}</p>
-                  </div>
-                </div>
-                <div className="flex gap-3 pt-2">
-                  <button onClick={() => setMoveOutStep("form")} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Back</button>
-                  <button
-                    onClick={handleSaveMoveOutDate}
-                    disabled={isSavingMoveOut}
-                    className="flex-1 bg-[#FF5000] hover:bg-[#E64500] disabled:opacity-60 text-white rounded-lg py-2 text-sm font-medium"
-                  >
-                    {isSavingMoveOut ? "Saving..." : "Confirm"}
-                  </button>
-                </div>
-              </>
-            )}
-          </div>
-        </SheetContent>
-      </Sheet>
-
-      {/* Add fee Dialog */}
-      <Dialog open={showAddFeeDialog} onOpenChange={setShowAddFeeDialog}>
-        <DialogContent>
+      {/* Deactivate Renewal Dialog */}
+      <Dialog open={showDeactivateRenewalDialog} onOpenChange={(o) => { if (!o) { setShowDeactivateRenewalDialog(false); setTimeout(() => deactivateRenewalTriggerRef.current?.focus(), 100); } }}>
+        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
           <DialogHeader>
-            <DialogTitle>Add Fee</DialogTitle>
+            <DialogTitle className="text-base font-semibold text-gray-900">Deactivate renewal</DialogTitle>
           </DialogHeader>
-          <div className="space-y-4 mt-2">
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1 block">Fee name</label>
-              <Input value={feeForm.name} onChange={(e) => setFeeForm((p) => ({ ...p, name: e.target.value }))} placeholder="e.g. Caution Deposit" />
-              {feeErrors.name && <p className="text-xs text-red-500 mt-1">{feeErrors.name}</p>}
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1 block">Amount (Naira)</label>
-              <Input value={feeForm.amount} onChange={(e) => setFeeForm((p) => ({ ...p, amount: e.target.value }))} placeholder="e.g. 500000" />
-              {feeErrors.amount && <p className="text-xs text-red-500 mt-1">{feeErrors.amount}</p>}
-            </div>
-            <div className="flex items-center justify-between">
-              <div>
-                <label className="text-sm font-medium text-gray-700">Refundable deposit</label>
-                <p className="text-xs text-gray-400 mt-0.5">Toggle on if this is a refundable security deposit</p>
-              </div>
-              <Switch checked={feeForm.refundable} onCheckedChange={(v) => setFeeForm((p) => ({ ...p, refundable: v }))} />
-            </div>
-            <div className="flex gap-3 pt-2">
-              <button onClick={() => setShowAddFeeDialog(false)} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-              <button onClick={handleAddFee} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg py-2 text-sm font-medium">Add fee</button>
-            </div>
+          <p className="text-sm text-gray-600 mt-1">Renewal will be turned off for this tenancy. Continue?</p>
+          <div className="flex justify-end gap-2 mt-4">
+            <Button variant="outline" onClick={() => { setShowDeactivateRenewalDialog(false); setTimeout(() => deactivateRenewalTriggerRef.current?.focus(), 100); }} className="border-gray-200 text-gray-600">Cancel</Button>
+            <Button onClick={handleDeactivateRenewal} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0">Deactivate renewal</Button>
           </div>
         </DialogContent>
       </Dialog>
 
-      {/* Refund Dialog */}
-      <Dialog open={showRefundDialog} onOpenChange={(open) => { if (!open) { setShowRefundDialog(false); setRefundStep("form"); } }}>
-        <DialogContent>
+      {/* Set / Change Move-Out Date Dialog */}
+      <Dialog open={showSetMoveOutDialog} onOpenChange={(o) => { if (!o) { setShowSetMoveOutDialog(false); setTimeout(() => setMoveOutTriggerRef.current?.focus(), 100); } }}>
+        <DialogContent className="max-w-md bg-white rounded-xl border border-gray-200">
           <DialogHeader>
-            <DialogTitle>Start Refund</DialogTitle>
+            <DialogTitle className="text-base font-semibold text-gray-900">Set move-out date</DialogTitle>
           </DialogHeader>
-          {refundStep === "form" ? (
-            <div className="space-y-4 mt-2">
-              <div>
-                <label className="text-sm font-medium text-gray-700 mb-1 block">Tenant</label>
-                <p className="text-sm text-gray-900">{tenancy.tenantName}</p>
+          <div className="space-y-4 mt-2">
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1 block">Move-out date <span className="text-red-500">*</span></label>
+              <p className="text-xs text-gray-400 mb-1">Lease ends {fmtDate(tenancy.endDate)}</p>
+              <input type="date" value={setMoveOutDateInput} onChange={(e) => setSetMoveOutDateInput(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]" />
+              {setMoveOutErrors.date && <p className="text-xs text-red-500 mt-1">{setMoveOutErrors.date}</p>}
+            </div>
+            {setMoveOutDateInput && moveOutPreview && (
+              <div className="text-xs rounded-lg p-3 bg-gray-50 border border-gray-100">
+                {moveOutPreview.scenario === "holdover" && (
+                  <p className="text-orange-600">Holdover: {moveOutPreview.days} days at {fmtCurrency(moveOutPreview.dailyRate)}/day = {fmtCurrency(moveOutPreview.accrued)} accrued</p>
+                )}
+                {moveOutPreview.scenario === "holdover_future" && (
+                  <p className="text-orange-600">Move-out is after the lease end date. Daily holdover charges will apply.</p>
+                )}
+                {moveOutPreview.scenario === "early" && (
+                  <p className="text-blue-600">Early move-out: refund of refundable deposits will apply.</p>
+                )}
+                {moveOutPreview.scenario === "same" && (
+                  <p className="text-gray-500">The tenant will move out when the lease ends.</p>
+                )}
               </div>
-              <div>
-                <label className="text-sm font-medium text-gray-700 mb-1 block">Amount</label>
-                <p className="text-sm text-gray-900">{earlyMoveOutRefund ? fmtCurrency(earlyMoveOutRefund.totalRefund) : "—"}</p>
-              </div>
-              <div>
-                <label className="text-sm font-medium text-gray-700 mb-1 block">Reason</label>
-                <p className="text-sm text-gray-500">Early move-out: refundable deposits returned</p>
-              </div>
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setShowRefundDialog(false)} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Cancel</button>
-                <button onClick={() => setRefundStep("confirm")} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg py-2 text-sm font-medium">Review</button>
+            )}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1 block">
+                Reason
+                {setMoveOutDateInput && moveOutPreview?.scenario !== "same" && <span className="text-red-500"> *</span>}
+                {(!setMoveOutDateInput || moveOutPreview?.scenario === "same") && <span className="text-gray-400 font-normal"> (optional)</span>}
+              </label>
+              <textarea value={setMoveOutReason} onChange={(e) => setSetMoveOutReason(e.target.value.slice(0, 300))}
+                rows={3} placeholder="e.g. Tenant requested extension to complete relocation"
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none" />
+              <p className="text-xs text-gray-400 mt-1 text-right">{setMoveOutReason.length}/300</p>
+              {setMoveOutErrors.reason && <p className="text-xs text-red-500">{setMoveOutErrors.reason}</p>}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <Button variant="outline" onClick={() => { setShowSetMoveOutDialog(false); setTimeout(() => setMoveOutTriggerRef.current?.focus(), 100); }} className="border-gray-200 text-gray-600" disabled={isSavingSetMoveOut}>Cancel</Button>
+            <Button onClick={handleSaveSetMoveOut} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0" disabled={isSavingSetMoveOut}>
+              {isSavingSetMoveOut ? "Saving..." : "Save move-out date"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Confirm Move-Out Dialog */}
+      <Dialog open={showConfirmMoveOutDialog} onOpenChange={(o) => { if (!o) { setShowConfirmMoveOutDialog(false); setTimeout(() => confirmMoveOutTriggerRef.current?.focus(), 100); } }}>
+        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-gray-900">Confirm move-out</DialogTitle>
+          </DialogHeader>
+          <div className="mt-2 space-y-3">
+            <p className="text-sm text-gray-600">Enter the actual date the tenant vacated.</p>
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1 block">Move-out date</label>
+              <input type="date" value={confirmMoveOutDateInput} max={MOCK_TODAY}
+                onChange={(e) => { setConfirmMoveOutDateInput(e.target.value); setConfirmMoveOutError(""); }}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]" />
+              {confirmMoveOutError && <p className="text-xs text-red-500 mt-1">{confirmMoveOutError}</p>}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <Button variant="outline" onClick={() => { setShowConfirmMoveOutDialog(false); setTimeout(() => confirmMoveOutTriggerRef.current?.focus(), 100); }} disabled={isConfirmingMoveOut} className="border-gray-200 text-gray-600">Cancel</Button>
+            <Button onClick={handleConfirmMoveOut} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0" disabled={isConfirmingMoveOut}>
+              {isConfirmingMoveOut ? "Confirming..." : "Confirm"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Refund Question Dialog */}
+      <Dialog open={showRefundQuestionDialog} onOpenChange={(o) => { if (!o) { setShowRefundQuestionDialog(false); setTimeout(() => startRefundTriggerRef.current?.focus(), 100); } }}>
+        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-gray-900">Caution deposit refund</DialogTitle>
+          </DialogHeader>
+          <p className="text-sm text-gray-600 mt-2">Will the caution deposit of {fmtCurrency(causesCautionDeposit?.amount ?? 0)} be refunded to the tenant?</p>
+          <div className="flex gap-2 mt-4">
+            <Button onClick={() => { setShowRefundQuestionDialog(false); const d = new Date(localActualMoveOutDate ?? MOCK_TODAY); d.setDate(d.getDate() + REFUND_DAYS_AFTER_MOVE_OUT); setRefundDueDateInput(d.toISOString().split("T")[0]); setShowYesRefundDialog(true); }} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white border-0 text-sm">Yes, refund</Button>
+            <Button variant="outline" onClick={() => { setShowRefundQuestionDialog(false); setNoRefundReasonInput(""); setNoRefundReasonError(""); setShowNoRefundDialog(true); }} className="flex-1 border-gray-200 text-gray-700 text-sm">No refund</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Yes Refund Dialog */}
+      <Dialog open={showYesRefundDialog} onOpenChange={(o) => { if (!o) setShowYesRefundDialog(false); }}>
+        <DialogContent className="max-w-md bg-white rounded-xl border border-gray-200">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-gray-900">Refund caution deposit</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4 mt-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-gray-600">Caution deposit held</span>
+              <span className="font-medium text-gray-900">{fmtCurrency(causesCautionDeposit?.amount ?? 0)}</span>
+            </div>
+            <div>
+              <p className="text-sm font-medium text-gray-700 mb-2">Deductions</p>
+              {localRefundDeductions.length === 0 && <p className="text-xs text-gray-400">No deductions added.</p>}
+              {localRefundDeductions.map((d) => (
+                <div key={d.id} className="flex items-center gap-2 mb-1">
+                  <span className="flex-1 text-sm text-gray-700">{d.description}</span>
+                  <span className="text-sm text-gray-900 tabular-nums">{fmtCurrency(d.amount)}</span>
+                  <button onClick={() => setLocalRefundDeductions((prev) => prev.filter((x) => x.id !== d.id))} className="text-gray-400 hover:text-red-500 text-xs ml-1">Remove</button>
+                </div>
+              ))}
+              <div className="flex gap-2 mt-2">
+                <input value={newDeductionDesc} onChange={(e) => setNewDeductionDesc(e.target.value)} placeholder="Description"
+                  className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-[#FF5000]" />
+                <input value={newDeductionAmount} onChange={(e) => setNewDeductionAmount(e.target.value)} placeholder="Amount" type="number" min="0"
+                  className="w-28 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-[#FF5000]" />
+                <button onClick={() => { if (!newDeductionDesc.trim() || !newDeductionAmount) return; setLocalRefundDeductions((prev) => [...prev, { id: `ded-${Date.now()}`, description: newDeductionDesc.trim(), amount: Number(newDeductionAmount) }]); setNewDeductionDesc(""); setNewDeductionAmount(""); }}
+                  className="text-xs text-[#FF5000] font-medium whitespace-nowrap hover:underline">Add deduction</button>
               </div>
             </div>
-          ) : (
-            <div className="space-y-4 mt-2">
-              <p className="text-sm text-gray-600">Send refund of <strong>{earlyMoveOutRefund ? fmtCurrency(earlyMoveOutRefund.totalRefund) : "—"}</strong> to {tenancy.tenantName}?</p>
-              <div className="flex gap-3 pt-2">
-                <button onClick={() => setRefundStep("form")} className="flex-1 border border-gray-200 rounded-lg py-2 text-sm font-medium text-gray-700 hover:bg-gray-50">Back</button>
-                <button onClick={handleSendRefund} disabled={isSendingRefund} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] disabled:opacity-60 text-white rounded-lg py-2 text-sm font-medium">
-                  {isSendingRefund ? "Sending..." : "Send refund"}
-                </button>
-              </div>
+            <div className={`flex justify-between text-sm font-semibold pt-2 border-t ${deductionsExceedDeposit ? "border-red-100" : "border-gray-100"}`}>
+              <span>Refund amount</span>
+              <span className={deductionsExceedDeposit ? "text-red-600" : "text-gray-900"}>{fmtCurrency(Math.abs(refundAmount))}</span>
             </div>
-          )}
+            {deductionsExceedDeposit && (
+              <p className="text-xs text-red-600">Deductions exceed the deposit. The tenant owes {fmtCurrency(Math.abs(refundAmount))}.</p>
+            )}
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1 block">Refund due date</label>
+              <input type="date" value={refundDueDateInput} onChange={(e) => setRefundDueDateInput(e.target.value)}
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]" />
+            </div>
+            <p className="text-xs text-gray-400">The refund is sent to the tenant through disbursements.</p>
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <Button variant="outline" onClick={() => setShowYesRefundDialog(false)} disabled={isSendingRefund} className="border-gray-200 text-gray-600">Cancel</Button>
+            <Button onClick={handleSendRefund} disabled={isSendingRefund || deductionsExceedDeposit} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0">
+              {isSendingRefund ? "Sending..." : "Send refund"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* No Refund Dialog */}
+      <Dialog open={showNoRefundDialog} onOpenChange={(o) => { if (!o) setShowNoRefundDialog(false); }}>
+        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-gray-900">No refund</DialogTitle>
+          </DialogHeader>
+          <div className="mt-2 space-y-3">
+            <div>
+              <label className="text-sm font-medium text-gray-700 mb-1 block">Reason <span className="text-red-500">*</span></label>
+              <textarea value={noRefundReasonInput} onChange={(e) => { setNoRefundReasonInput(e.target.value.slice(0, 300)); setNoRefundReasonError(""); }}
+                rows={3} placeholder="e.g. Deposit forfeited due to unpaid damages"
+                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none" />
+              <p className="text-xs text-gray-400 mt-1 text-right">{noRefundReasonInput.length}/300</p>
+              {noRefundReasonError && <p className="text-xs text-red-500">{noRefundReasonError}</p>}
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 mt-4">
+            <Button variant="outline" onClick={() => setShowNoRefundDialog(false)} className="border-gray-200 text-gray-600">Cancel</Button>
+            <Button onClick={handleConfirmNoRefund} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0">Confirm</Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
@@ -2363,9 +2810,20 @@ interface LandlordTenanciesProps {
   readOnly?: boolean;
 }
 
-export default function LandlordTenancies({ onMenuClick, isMobile, readOnly }: LandlordTenanciesProps) {
+function LandlordTenanciesInner({ onMenuClick, isMobile, readOnly }: LandlordTenanciesProps) {
   const [selected, setSelected] = useState<Tenancy | null>(null);
   const [settingsTenancy, setSettingsTenancy] = useState<Tenancy | null>(null);
+  const params = useSearchParams();
+  const openId = params?.get("open");
+
+  useEffect(() => {
+    if (openId) {
+      const t = MOCK_TENANCIES.find((x) => x.id === openId);
+      if (t) {
+        setSelected(t);
+      }
+    }
+  }, [openId]);
 
   if (settingsTenancy) {
     return (
@@ -2417,5 +2875,13 @@ export default function LandlordTenancies({ onMenuClick, isMobile, readOnly }: L
       isMobile={isMobile}
       readOnly={readOnly}
     />
+  );
+}
+
+export default function LandlordTenancies(props: LandlordTenanciesProps) {
+  return (
+    <Suspense fallback={null}>
+      <LandlordTenanciesInner {...props} />
+    </Suspense>
   );
 }
