@@ -121,11 +121,6 @@ export const screenMap: ScreenMap = {
         default: withLandlordMobileProps(module.default),
       })),
     ),
-    "move-outs": lazy(() =>
-      import("@/components/LandlordMoveOuts").then((module) => ({
-        default: withLandlordMobileProps(module.default),
-      })),
-    ),
     residents: lazy(() =>
       import("@/components/LandlordResidents").then((module) => ({
         default: withLandlordMobileProps(module.default),
