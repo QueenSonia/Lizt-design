@@ -1689,7 +1689,6 @@ function TenancyDetailScreen({
 
   // Set move-out date dialog state
   const [setMoveOutDateInput, setSetMoveOutDateInput] = useState("");
-  const [setMoveOutReason, setSetMoveOutReason] = useState("");
   const [setMoveOutErrors, setSetMoveOutErrors] = useState({ date: "", reason: "" });
   const [isSavingSetMoveOut, setIsSavingSetMoveOut] = useState(false);
 
@@ -1727,24 +1726,6 @@ function TenancyDetailScreen({
   const refundAmount = causesCautionDeposit ? causesCautionDeposit.amount - totalDeductions : 0;
   const deductionsExceedDeposit = refundAmount < 0;
 
-  const moveOutPreview = (() => {
-    if (!setMoveOutDateInput) return null;
-    const leaseEnd = new Date(tenancy.endDate);
-    const moveOut = new Date(setMoveOutDateInput);
-    const today = new Date(MOCK_TODAY);
-    if (moveOut > leaseEnd && today > leaseEnd) {
-      const holdoverStart = new Date(leaseEnd);
-      holdoverStart.setDate(holdoverStart.getDate() + 1);
-      const holdoverEnd = today < moveOut ? today : moveOut;
-      const days = Math.max(0, Math.round((holdoverEnd.getTime() - holdoverStart.getTime()) / (1000 * 60 * 60 * 24)) + 1);
-      const dailyRate = Math.round((tenancy.rentAmount + 50000) / 30);
-      return { scenario: "holdover" as const, days, dailyRate, accrued: days * dailyRate };
-    }
-    if (moveOut.getTime() === leaseEnd.getTime()) return { scenario: "same" as const };
-    if (moveOut < leaseEnd) return { scenario: "early" as const };
-    return { scenario: "holdover_future" as const };
-  })();
-
   // Handlers
   function handleDeactivateRenewal() {
     setLocalRenewalStatus("deactivated");
@@ -1759,19 +1740,15 @@ function TenancyDetailScreen({
   }
 
   async function handleSaveSetMoveOut() {
-    const errs = { date: "", reason: "" };
-    if (!setMoveOutDateInput) { errs.date = "Date is required"; }
+    if (!setMoveOutDateInput) { setSetMoveOutErrors({ date: "Date is required", reason: "" }); return; }
     const leaseEnd = new Date(tenancy.endDate);
     const moveOut = new Date(setMoveOutDateInput);
     const today = new Date(MOCK_TODAY);
     const maxDate = new Date(leaseEnd);
     maxDate.setFullYear(maxDate.getFullYear() + 1);
-    if (setMoveOutDateInput && moveOut < today) { errs.date = "Date cannot be in the past"; }
-    if (setMoveOutDateInput && moveOut > maxDate) { errs.date = "Date cannot be more than 12 months after lease end"; }
-    const isSameAsLeaseEnd = setMoveOutDateInput && moveOut.getTime() === leaseEnd.getTime();
-    if (!isSameAsLeaseEnd && !setMoveOutReason.trim()) { errs.reason = "Reason is required when the date differs from the lease end date"; }
-    setSetMoveOutErrors(errs);
-    if (errs.date || errs.reason) return;
+    if (moveOut < today) { setSetMoveOutErrors({ date: "Date cannot be in the past", reason: "" }); return; }
+    if (moveOut > maxDate) { setSetMoveOutErrors({ date: "Date cannot be more than 12 months after lease end", reason: "" }); return; }
+    setSetMoveOutErrors({ date: "", reason: "" });
     setIsSavingSetMoveOut(true);
     await new Promise((r) => setTimeout(r, 600));
     setLocalMoveOutDate(setMoveOutDateInput);
@@ -1779,7 +1756,6 @@ function TenancyDetailScreen({
     setIsSavingSetMoveOut(false);
     setShowSetMoveOutDialog(false);
     setSetMoveOutDateInput("");
-    setSetMoveOutReason("");
     setTimeout(() => setMoveOutTriggerRef.current?.focus(), 100);
     toast.success("Move-out date saved");
   }
@@ -2053,7 +2029,7 @@ function TenancyDetailScreen({
                   {(localRenewalStatus !== "active" || new Date(tenancy.endDate) < new Date(MOCK_TODAY)) && !readOnly && (
                     <button
                       ref={setMoveOutTriggerRef}
-                      onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutReason(""); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
+                      onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
                       className="mt-4 text-xs font-medium text-[#FF5000] hover:underline border border-[#FF5000] rounded-lg px-3 py-1.5 shrink-0"
                     >
                       {localMoveOutDateSetByStaff ? "Change move-out date" : "Set move-out date"}
@@ -2076,7 +2052,7 @@ function TenancyDetailScreen({
                     Yes, moved out
                   </button>
                   <button
-                    onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutReason(""); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
+                    onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
                     className="text-xs font-medium text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50"
                   >
                     Not yet
@@ -2595,34 +2571,6 @@ function TenancyDetailScreen({
               <input type="date" value={setMoveOutDateInput} onChange={(e) => setSetMoveOutDateInput(e.target.value)}
                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]" />
               {setMoveOutErrors.date && <p className="text-xs text-red-500 mt-1">{setMoveOutErrors.date}</p>}
-            </div>
-            {setMoveOutDateInput && moveOutPreview && (
-              <div className="text-xs rounded-lg p-3 bg-gray-50 border border-gray-100">
-                {moveOutPreview.scenario === "holdover" && (
-                  <p className="text-orange-600">Holdover: {moveOutPreview.days} days at {fmtCurrency(moveOutPreview.dailyRate)}/day = {fmtCurrency(moveOutPreview.accrued)} accrued</p>
-                )}
-                {moveOutPreview.scenario === "holdover_future" && (
-                  <p className="text-orange-600">Move-out is after the lease end date. Daily holdover charges will apply.</p>
-                )}
-                {moveOutPreview.scenario === "early" && (
-                  <p className="text-blue-600">Early move-out: refund of refundable deposits will apply.</p>
-                )}
-                {moveOutPreview.scenario === "same" && (
-                  <p className="text-gray-500">The tenant will move out when the lease ends.</p>
-                )}
-              </div>
-            )}
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1 block">
-                Reason
-                {setMoveOutDateInput && moveOutPreview?.scenario !== "same" && <span className="text-red-500"> *</span>}
-                {(!setMoveOutDateInput || moveOutPreview?.scenario === "same") && <span className="text-gray-400 font-normal"> (optional)</span>}
-              </label>
-              <textarea value={setMoveOutReason} onChange={(e) => setSetMoveOutReason(e.target.value.slice(0, 300))}
-                rows={3} placeholder="e.g. Tenant requested extension to complete relocation"
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none" />
-              <p className="text-xs text-gray-400 mt-1 text-right">{setMoveOutReason.length}/300</p>
-              {setMoveOutErrors.reason && <p className="text-xs text-red-500">{setMoveOutErrors.reason}</p>}
             </div>
           </div>
           <div className="flex justify-end gap-2 mt-4">
