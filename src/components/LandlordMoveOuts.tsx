@@ -15,20 +15,7 @@ import {
   fmtCurrency,
   MOCK_TODAY,
   type Tenancy,
-  type MoveOutStage,
 } from "./LandlordTenancies";
-
-type Segment = "all" | MoveOutStage;
-
-const SEGMENTS: { id: Segment; label: string }[] = [
-  { id: "all", label: "All" },
-  { id: "moving_out", label: "Moving out" },
-  { id: "needs_date", label: "Needs a date" },
-  { id: "awaiting_confirmation", label: "Awaiting confirmation" },
-  { id: "refund_decision", label: "Refund decision" },
-  { id: "refund_due", label: "Refund due" },
-  { id: "completed", label: "Completed" },
-];
 
 type SortCol = "tenant" | "property" | "leaseEnd" | "moveOut" | "stage";
 type SortDir = "asc" | "desc";
@@ -37,12 +24,12 @@ const PAGE_SIZE = 10;
 
 function getDepositCell(t: Tenancy): { text: string; cls: string } {
   const stage = getMoveOutStage(t);
-  if (!stage) return { text: "", cls: "" };
+  if (!stage) return { text: "-", cls: "text-gray-300" };
   if (stage === "moving_out" || stage === "needs_date" || stage === "awaiting_confirmation") {
     return { text: "After move-out", cls: "text-gray-400" };
   }
   if (stage === "refund_decision") {
-    return { text: "Decision needed", cls: "text-gray-500" };
+    return { text: "-", cls: "text-gray-300" };
   }
   if (stage === "refund_due") {
     if (!t.refundMarkedSent && t.refundDueDate) {
@@ -60,22 +47,17 @@ function getDepositCell(t: Tenancy): { text: string; cls: string } {
     if (t.refundDecision === "yes") return { text: "Refunded", cls: "text-green-600" };
     if (t.refundDecision === "no") return { text: "No refund", cls: "text-gray-500" };
   }
-  return { text: "", cls: "" };
+  return { text: "-", cls: "text-gray-300" };
 }
 
 function StageBadge({ t }: { t: Tenancy }) {
-  const confirmed = t.moveOutConfirmed;
-  const holdover = isTenancyHoldover(t);
-  if (confirmed) {
+  if (t.moveOutConfirmed) {
     return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Moved out</span>;
   }
-  if (holdover) {
+  if (isTenancyHoldover(t)) {
     return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Holdover</span>;
   }
   const stage = getMoveOutStage(t);
-  if (stage === "moving_out") {
-    return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-blue-50 text-blue-700">Moving out</span>;
-  }
   if (stage === "needs_date") {
     return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Needs a date</span>;
   }
@@ -96,7 +78,7 @@ function StageBadge({ t }: { t: Tenancy }) {
   if (stage === "completed") {
     return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-green-50 text-green-700">Completed</span>;
   }
-  return null;
+  return <span className="text-gray-300 text-sm">-</span>;
 }
 
 export default function LandlordMoveOuts({
@@ -110,38 +92,15 @@ export default function LandlordMoveOuts({
   const { user } = useAuth();
   const userRole = user?.role ?? "landlord";
 
-  const [segment, setSegment] = useState<Segment>("all");
   const [search, setSearch] = useState("");
   const [sortCol, setSortCol] = useState<SortCol>("moveOut");
   const [sortDir, setSortDir] = useState<SortDir>("asc");
   const [page, setPage] = useState(1);
 
-  // All pipeline tenancies
   const pipeline = useMemo(() => MOCK_TENANCIES.filter(isInMoveOutPipeline), []);
-
-  // Counts per segment
-  const counts = useMemo(() => {
-    const c: Record<Segment, number> = {
-      all: pipeline.length,
-      moving_out: 0,
-      needs_date: 0,
-      awaiting_confirmation: 0,
-      refund_decision: 0,
-      refund_due: 0,
-      completed: 0,
-    };
-    for (const t of pipeline) {
-      const s = getMoveOutStage(t);
-      if (s) c[s]++;
-    }
-    return c;
-  }, [pipeline]);
 
   const filtered = useMemo(() => {
     let base = pipeline;
-    if (segment !== "all") {
-      base = base.filter((t) => getMoveOutStage(t) === segment);
-    }
     const q = search.toLowerCase();
     if (q) {
       base = base.filter(
@@ -150,7 +109,6 @@ export default function LandlordMoveOuts({
           t.propertyName.toLowerCase().includes(q)
       );
     }
-    // Sort
     return [...base].sort((a, b) => {
       let diff = 0;
       if (sortCol === "tenant") diff = a.tenantName.localeCompare(b.tenantName);
@@ -165,7 +123,7 @@ export default function LandlordMoveOuts({
       }
       return sortDir === "asc" ? diff : -diff;
     });
-  }, [pipeline, segment, search, sortCol, sortDir]);
+  }, [pipeline, search, sortCol, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   const safePage = Math.min(page, totalPages);
@@ -188,12 +146,6 @@ export default function LandlordMoveOuts({
     setPage(1);
   }
 
-  function handleSegment(s: Segment) {
-    setSegment(s);
-    setPage(1);
-  }
-
-  // Navigating to tenancy detail: open tenancies screen with the tenancy pre-selected via URL param
   function openTenancy(t: Tenancy) {
     router.push(`/${userRole}/tenancies?open=${t.id}`);
   }
@@ -216,7 +168,7 @@ export default function LandlordMoveOuts({
 
   return (
     <div className="flex flex-col h-full bg-[#F8F7F4] overflow-hidden">
-      {/* Header */}
+      {/* Fixed header: title only */}
       <div className="lg:fixed top-0 right-0 left-0 lg:left-72 z-20 bg-white shadow-sm">
         <div className="px-4 lg:px-8 py-4 flex items-center gap-3">
           {isMobile && onMenuClick && (
@@ -234,59 +186,28 @@ export default function LandlordMoveOuts({
             <p className="text-xs text-gray-400 mt-0.5">Tenants who are leaving, and what is left to do</p>
           </div>
         </div>
-
         <div className="border-t border-gray-200" />
-
-        {/* Segments */}
-        <div className="px-4 lg:px-8 py-3 overflow-x-auto">
-          <div className="flex gap-2 min-w-max">
-            {SEGMENTS.map((seg) => (
-              <button
-                key={seg.id}
-                onClick={() => handleSegment(seg.id)}
-                className={`flex items-center gap-1.5 text-sm px-3 py-1.5 rounded-full whitespace-nowrap transition-colors ${
-                  segment === seg.id
-                    ? "bg-[#FF5000] text-white"
-                    : "text-gray-600 hover:bg-gray-100"
-                }`}
-              >
-                {seg.label}
-                <span
-                  className={`text-xs font-semibold px-1.5 py-0.5 rounded-full ${
-                    segment === seg.id
-                      ? "bg-white/20 text-white"
-                      : "bg-gray-100 text-gray-500"
-                  }`}
-                >
-                  {counts[seg.id]}
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Search */}
-        <div className="px-4 lg:px-8 pb-3">
-          <div className="relative w-72">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
-            <input
-              value={search}
-              onChange={(e) => handleSearch(e.target.value)}
-              placeholder="Search tenants, properties..."
-              className="w-full pl-10 h-9 bg-gray-50 border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5000] focus:bg-white"
-            />
-          </div>
-        </div>
       </div>
 
-      {/* Content */}
-      <div className="flex-1 overflow-y-auto lg:pt-[196px]">
+      {/* Scrollable content */}
+      <div className="flex-1 overflow-y-auto lg:pt-[73px]">
         <div className="px-4 sm:px-6 pt-6 pb-5">
+          {/* Search */}
+          <div className="mb-4">
+            <div className="relative w-72">
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400 pointer-events-none" />
+              <input
+                value={search}
+                onChange={(e) => handleSearch(e.target.value)}
+                placeholder="Search tenants, properties..."
+                className="w-full pl-10 h-9 bg-white border border-gray-200 rounded-lg text-sm focus:outline-none focus:border-[#FF5000]"
+              />
+            </div>
+          </div>
+
           {filtered.length === 0 ? (
             <div className="bg-white rounded-xl border border-gray-100 p-12 text-center shadow-sm">
-              <p className="text-gray-700 text-sm font-medium">
-                {segment === "all" ? "No move-outs right now" : "Nothing here"}
-              </p>
+              <p className="text-gray-700 text-sm font-medium">No move-outs right now</p>
             </div>
           ) : (
             <>
@@ -339,9 +260,7 @@ export default function LandlordMoveOuts({
                               <StageBadge t={t} />
                             </td>
                             <td className="px-4 py-4 pr-6">
-                              {deposit.text && (
-                                <span className={`text-xs ${deposit.cls}`}>{deposit.text}</span>
-                              )}
+                              <span className={`text-xs ${deposit.cls}`}>{deposit.text}</span>
                             </td>
                           </tr>
                         );
@@ -386,12 +305,10 @@ export default function LandlordMoveOuts({
                             {!isSetByStaff && <span className="text-gray-400 ml-1">(default)</span>}
                           </p>
                         </div>
-                        {deposit.text && (
-                          <div className="col-span-2 mt-1">
-                            <p className="text-gray-400">Caution deposit</p>
-                            <p className={deposit.cls}>{deposit.text}</p>
-                          </div>
-                        )}
+                        <div className="col-span-2 mt-1">
+                          <p className="text-gray-400">Caution deposit</p>
+                          <p className={deposit.cls}>{deposit.text}</p>
+                        </div>
                       </div>
                     </div>
                   );
