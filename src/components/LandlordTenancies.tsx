@@ -2365,139 +2365,139 @@ function TenancyDetailScreen({
                 </div>
 
                 {/* Step 2: Caution deposit refund */}
-                {causesCautionDeposit && (
-                  <div ref={refundStepRef} className={`p-4 rounded-xl border ${progress.hasMovedOut === true ? "border-gray-200 bg-white" : "border-gray-100 bg-gray-50/50"}`}>
-                    <div className="flex items-center gap-2.5 mb-3">
-                      {(progress.refundMarkedSent || progress.refundDecision === "no")
-                        ? <span className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center shrink-0"><CheckCircle className="w-3 h-3 text-white" /></span>
-                        : <span className={`w-5 h-5 rounded-full border-2 shrink-0 text-xs font-semibold flex items-center justify-center ${progress.hasMovedOut === true ? "border-gray-300 text-gray-400" : "border-gray-200 text-gray-300"}`}>2</span>
-                      }
-                      <p className={`text-sm font-semibold ${progress.hasMovedOut === true ? "text-gray-900" : "text-gray-400"}`}>Caution deposit refund</p>
-                    </div>
+                <div ref={refundStepRef} className={`p-4 rounded-xl border ${progress.hasMovedOut === true ? "border-gray-200 bg-white" : "border-gray-100 bg-gray-50/50"}`}>
+                  <div className="flex items-center gap-2.5 mb-3">
+                    {(progress.refundMarkedSent || progress.refundDecision === "no")
+                      ? <span className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center shrink-0"><CheckCircle className="w-3 h-3 text-white" /></span>
+                      : <span className={`w-5 h-5 rounded-full border-2 shrink-0 text-xs font-semibold flex items-center justify-center ${progress.hasMovedOut === true ? "border-gray-300 text-gray-400" : "border-gray-200 text-gray-300"}`}>2</span>
+                    }
+                    <p className={`text-sm font-semibold ${progress.hasMovedOut === true ? "text-gray-900" : "text-gray-400"}`}>Caution deposit refund</p>
+                  </div>
 
-                    <div className="ml-7">
-                      {progress.hasMovedOut !== true ? (
-                        <p className="text-xs text-gray-400">Available after move-out is confirmed</p>
-                      ) : (progress.refundMarkedSent || progress.refundDecision === "no") ? (
-                        <div>
-                          {progress.refundDecision === "no" && (
-                            <div>
-                              <p className="text-sm text-gray-700 font-medium">No refund</p>
-                              {progress.noRefundReason && <p className="text-xs text-gray-500 mt-1">{progress.noRefundReason}</p>}
-                            </div>
-                          )}
-                          {progress.refundMarkedSent && (
-                            <p className="text-sm text-green-700 font-medium">Refund sent</p>
-                          )}
-                          {!readOnly && (
-                            <button
-                              onClick={() => updateProgress({ refundDecision: null, noRefundReason: "", refundMarkedSent: false, bankName: "", accountName: "", accountNumber: "" })}
-                              className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2"
-                            >
-                              Undo
-                            </button>
-                          )}
-                        </div>
-                      ) : (
-                        <div className="space-y-4">
-                          {/* Decision selector */}
+                  <div className="ml-7">
+                    {progress.hasMovedOut !== true ? (
+                      <p className="text-xs text-gray-400">Available after move-out is confirmed</p>
+                    ) : (progress.refundMarkedSent || progress.refundDecision === "no") ? (
+                      <div>
+                        {progress.refundDecision === "no" && (
                           <div>
-                            <p className="text-sm text-gray-600 mb-2">Will the caution deposit ({fmtCurrency(causesCautionDeposit.amount)}) be refunded?</p>
-                            <div className="flex flex-col gap-2">
-                              {(["yes", "partial", "no"] as const).map((opt) => {
-                                const labels = { yes: "Yes, refund in full", partial: "Partial refund", no: "No refund" };
-                                const sel = progress.refundDecision === opt;
-                                return (
-                                  <button
-                                    key={opt}
-                                    type="button"
-                                    onClick={() => updateProgress({ refundDecision: opt })}
-                                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-colors ${sel ? "border-[#FF5000] bg-orange-50" : "border-gray-200 hover:border-gray-300 bg-white"}`}
-                                  >
-                                    <span className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${sel ? "border-[#FF5000] bg-[#FF5000]" : "border-gray-300"}`}>
-                                      {sel && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
-                                    </span>
-                                    <span className={`text-sm ${sel ? "text-orange-700 font-medium" : "text-gray-700"}`}>{labels[opt]}</span>
-                                  </button>
-                                );
-                              })}
-                            </div>
+                            <p className="text-sm text-gray-700 font-medium">No refund</p>
+                            {progress.noRefundReason && <p className="text-xs text-gray-500 mt-1">{progress.noRefundReason}</p>}
                           </div>
-
-                          {/* Yes / Partial: bank details */}
-                          {(progress.refundDecision === "yes" || progress.refundDecision === "partial") && (
-                            <div className="space-y-3">
-                              {progress.refundDecision === "partial" && (
-                                <div>
-                                  <label className="text-xs font-medium text-gray-700 mb-1 block">Refund amount (₦)</label>
-                                  <input
-                                    type="number"
-                                    value={progress.refundAmount}
-                                    onChange={(e) => updateProgress({ refundAmount: e.target.value })}
-                                    placeholder={String(causesCautionDeposit.amount)}
-                                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
-                                  />
-                                </div>
-                              )}
-                              <div>
-                                <label className="text-xs font-medium text-gray-700 mb-1 block">Account name</label>
-                                <input
-                                  type="text"
-                                  value={progress.accountName}
-                                  onChange={(e) => updateProgress({ accountName: e.target.value })}
-                                  placeholder="e.g. John Doe"
-                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-xs font-medium text-gray-700 mb-1 block">Bank name</label>
-                                <input
-                                  type="text"
-                                  value={progress.bankName}
-                                  onChange={(e) => updateProgress({ bankName: e.target.value })}
-                                  placeholder="e.g. GTBank"
-                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
-                                />
-                              </div>
-                              <div>
-                                <label className="text-xs font-medium text-gray-700 mb-1 block">Account number</label>
-                                <input
-                                  type="text"
-                                  value={progress.accountNumber}
-                                  onChange={(e) => updateProgress({ accountNumber: e.target.value })}
-                                  placeholder="e.g. 0123456789"
-                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
-                                />
-                              </div>
-                              {progress.accountName.trim() && progress.bankName.trim() && progress.accountNumber.trim() && !readOnly && (
+                        )}
+                        {progress.refundMarkedSent && (
+                          <p className="text-sm text-green-700 font-medium">Refund sent</p>
+                        )}
+                        {!readOnly && (
+                          <button
+                            onClick={() => updateProgress({ refundDecision: null, noRefundReason: "", refundMarkedSent: false, bankName: "", accountName: "", accountNumber: "" })}
+                            className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2"
+                          >
+                            Undo
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <div className="space-y-4">
+                        {/* Decision selector */}
+                        <div>
+                          <p className="text-sm text-gray-600 mb-2">
+                            Will the caution deposit{causesCautionDeposit ? ` (${fmtCurrency(causesCautionDeposit.amount)})` : ""} be refunded?
+                          </p>
+                          <div className="flex flex-col gap-2">
+                            {(["yes", "partial", "no"] as const).map((opt) => {
+                              const labels = { yes: "Yes, refund in full", partial: "Partial refund", no: "No refund" };
+                              const sel = progress.refundDecision === opt;
+                              return (
                                 <button
-                                  onClick={() => updateProgress({ refundMarkedSent: true })}
-                                  className="w-full text-sm font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-4 py-2"
+                                  key={opt}
+                                  type="button"
+                                  onClick={() => updateProgress({ refundDecision: opt })}
+                                  className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-colors ${sel ? "border-[#FF5000] bg-orange-50" : "border-gray-200 hover:border-gray-300 bg-white"}`}
                                 >
-                                  Mark refund as sent
+                                  <span className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${sel ? "border-[#FF5000] bg-[#FF5000]" : "border-gray-300"}`}>
+                                    {sel && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                  </span>
+                                  <span className={`text-sm ${sel ? "text-orange-700 font-medium" : "text-gray-700"}`}>{labels[opt]}</span>
                                 </button>
-                              )}
-                            </div>
-                          )}
+                              );
+                            })}
+                          </div>
+                        </div>
 
-                          {/* No: reason */}
-                          {progress.refundDecision === "no" && (
-                            <div className="space-y-2">
-                              <label className="text-xs font-medium text-gray-700 mb-1 block">Reason (optional)</label>
-                              <textarea
-                                value={progress.noRefundReason}
-                                onChange={(e) => updateProgress({ noRefundReason: e.target.value.slice(0, 300) })}
-                                rows={3}
-                                placeholder="e.g. Deposit forfeited due to unpaid damages"
-                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none"
+                        {/* Yes / Partial: bank details */}
+                        {(progress.refundDecision === "yes" || progress.refundDecision === "partial") && (
+                          <div className="space-y-3">
+                            {progress.refundDecision === "partial" && (
+                              <div>
+                                <label className="text-xs font-medium text-gray-700 mb-1 block">Refund amount (₦)</label>
+                                <input
+                                  type="number"
+                                  value={progress.refundAmount}
+                                  onChange={(e) => updateProgress({ refundAmount: e.target.value })}
+                                  placeholder={causesCautionDeposit ? String(causesCautionDeposit.amount) : "e.g. 500000"}
+                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                                />
+                              </div>
+                            )}
+                            <div>
+                              <label className="text-xs font-medium text-gray-700 mb-1 block">Account name</label>
+                              <input
+                                type="text"
+                                value={progress.accountName}
+                                onChange={(e) => updateProgress({ accountName: e.target.value })}
+                                placeholder="e.g. John Doe"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
                               />
                             </div>
-                          )}
-                        </div>
-                      )}
-                    </div>
+                            <div>
+                              <label className="text-xs font-medium text-gray-700 mb-1 block">Bank name</label>
+                              <input
+                                type="text"
+                                value={progress.bankName}
+                                onChange={(e) => updateProgress({ bankName: e.target.value })}
+                                placeholder="e.g. GTBank"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                              />
+                            </div>
+                            <div>
+                              <label className="text-xs font-medium text-gray-700 mb-1 block">Account number</label>
+                              <input
+                                type="text"
+                                value={progress.accountNumber}
+                                onChange={(e) => updateProgress({ accountNumber: e.target.value })}
+                                placeholder="e.g. 0123456789"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                              />
+                            </div>
+                            {progress.accountName.trim() && progress.bankName.trim() && progress.accountNumber.trim() && !readOnly && (
+                              <button
+                                onClick={() => updateProgress({ refundMarkedSent: true })}
+                                className="w-full text-sm font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-4 py-2"
+                              >
+                                Mark refund as sent
+                              </button>
+                            )}
+                          </div>
+                        )}
+
+                        {/* No: reason */}
+                        {progress.refundDecision === "no" && (
+                          <div className="space-y-2">
+                            <label className="text-xs font-medium text-gray-700 mb-1 block">Reason (optional)</label>
+                            <textarea
+                              value={progress.noRefundReason}
+                              onChange={(e) => updateProgress({ noRefundReason: e.target.value.slice(0, 300) })}
+                              rows={3}
+                              placeholder="e.g. Deposit forfeited due to unpaid damages"
+                              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none"
+                            />
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
-                )}
+                </div>
               </div>
             )}
 
