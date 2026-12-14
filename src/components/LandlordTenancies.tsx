@@ -760,6 +760,7 @@ export interface MoveOutProgress {
   bankName: string;
   accountName: string;
   accountNumber: string;
+  refundDetailsSaved: boolean;
   refundMarkedSent: boolean;
 }
 
@@ -772,6 +773,7 @@ const MOVE_OUT_DEFAULTS: MoveOutProgress = {
   bankName: "",
   accountName: "",
   accountNumber: "",
+  refundDetailsSaved: false,
   refundMarkedSent: false,
 };
 
@@ -1986,6 +1988,7 @@ function TenancyDetailScreen({
   const [progress, setProgress] = useState<MoveOutProgress>(() => getMoveOutProgressCached(tenancy.id));
   const [moveOutDateInput, setMoveOutDateInput] = useState("");
   const refundStepRef = useRef<HTMLDivElement>(null);
+  const [showSendRefundModal, setShowSendRefundModal] = useState(false);
 
   function updateProgress(partial: Partial<MoveOutProgress>) {
     const next = { ...progress, ...partial };
@@ -2375,29 +2378,78 @@ function TenancyDetailScreen({
                   </div>
 
                   <div className="ml-7">
-                    {progress.hasMovedOut !== true ? (
+                    {/* Locked until move-out confirmed */}
+                    {progress.hasMovedOut !== true && (
                       <p className="text-xs text-gray-400">Available after move-out is confirmed</p>
-                    ) : (progress.refundMarkedSent || progress.refundDecision === "no") ? (
+                    )}
+
+                    {/* Completed: refund sent */}
+                    {progress.hasMovedOut === true && progress.refundMarkedSent && (
                       <div>
-                        {progress.refundDecision === "no" && (
-                          <div>
-                            <p className="text-sm text-gray-700 font-medium">No refund</p>
-                            {progress.noRefundReason && <p className="text-xs text-gray-500 mt-1">{progress.noRefundReason}</p>}
-                          </div>
-                        )}
-                        {progress.refundMarkedSent && (
-                          <p className="text-sm text-green-700 font-medium">Refund sent</p>
-                        )}
+                        <p className="text-sm text-green-700 font-medium">Refund sent</p>
+                        <p className="text-xs text-gray-500 mt-0.5">
+                          {progress.accountName} · {progress.bankName} · {progress.accountNumber}
+                        </p>
                         {!readOnly && (
                           <button
-                            onClick={() => updateProgress({ refundDecision: null, noRefundReason: "", refundMarkedSent: false, bankName: "", accountName: "", accountNumber: "" })}
-                            className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2"
+                            onClick={() => updateProgress({ refundMarkedSent: false, refundDetailsSaved: false })}
+                            className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2 block"
                           >
                             Undo
                           </button>
                         )}
                       </div>
-                    ) : (
+                    )}
+
+                    {/* Completed: no refund */}
+                    {progress.hasMovedOut === true && !progress.refundMarkedSent && progress.refundDetailsSaved && progress.refundDecision === "no" && (
+                      <div>
+                        <p className="text-sm text-gray-700 font-medium">No refund recorded</p>
+                        {progress.noRefundReason && <p className="text-xs text-gray-500 mt-0.5">{progress.noRefundReason}</p>}
+                        {!readOnly && (
+                          <button
+                            onClick={() => updateProgress({ refundDecision: null, refundDetailsSaved: false, noRefundReason: "" })}
+                            className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2 block"
+                          >
+                            Undo
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Saved: "Send refund now?" prompt */}
+                    {progress.hasMovedOut === true && !progress.refundMarkedSent && progress.refundDetailsSaved && (progress.refundDecision === "yes" || progress.refundDecision === "partial") && (
+                      <div className="space-y-3">
+                        <div className="text-xs text-gray-500 space-y-0.5">
+                          <p><span className="text-gray-400">Account</span> {progress.accountName}</p>
+                          <p><span className="text-gray-400">Bank</span> {progress.bankName} · {progress.accountNumber}</p>
+                          {progress.refundDecision === "partial" && progress.refundAmount && (
+                            <p><span className="text-gray-400">Amount</span> {fmtCurrency(Number(progress.refundAmount))}</p>
+                          )}
+                          {progress.refundDecision === "yes" && causesCautionDeposit && (
+                            <p><span className="text-gray-400">Amount</span> {fmtCurrency(causesCautionDeposit.amount)}</p>
+                          )}
+                        </div>
+                        <p className="text-sm font-medium text-gray-900">Send refund now?</p>
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => setShowSendRefundModal(true)}
+                            className="text-xs font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-3 py-1.5"
+                          >
+                            Yes, send now
+                          </button>
+                          <button
+                            onClick={() => updateProgress({ refundDetailsSaved: false })}
+                            className="text-xs text-gray-500 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50"
+                          >
+                            Edit details
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Form: decision + details */}
+                    {progress.hasMovedOut === true && !progress.refundMarkedSent && !progress.refundDetailsSaved && !(progress.refundDecision === "no" && progress.refundDetailsSaved) && (
                       <div className="space-y-4">
                         {/* Decision selector */}
                         <div>
@@ -2412,7 +2464,7 @@ function TenancyDetailScreen({
                                 <button
                                   key={opt}
                                   type="button"
-                                  onClick={() => updateProgress({ refundDecision: opt })}
+                                  onClick={() => updateProgress({ refundDecision: opt, refundDetailsSaved: false })}
                                   className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-colors ${sel ? "border-[#FF5000] bg-orange-50" : "border-gray-200 hover:border-gray-300 bg-white"}`}
                                 >
                                   <span className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${sel ? "border-[#FF5000] bg-[#FF5000]" : "border-gray-300"}`}>
@@ -2425,7 +2477,7 @@ function TenancyDetailScreen({
                           </div>
                         </div>
 
-                        {/* Yes / Partial: bank details */}
+                        {/* Yes / Partial: bank details + Save */}
                         {(progress.refundDecision === "yes" || progress.refundDecision === "partial") && (
                           <div className="space-y-3">
                             {progress.refundDecision === "partial" && (
@@ -2470,28 +2522,43 @@ function TenancyDetailScreen({
                                 className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
                               />
                             </div>
-                            {progress.accountName.trim() && progress.bankName.trim() && progress.accountNumber.trim() && !readOnly && (
+                            {!readOnly && (
                               <button
-                                onClick={() => updateProgress({ refundMarkedSent: true })}
-                                className="w-full text-sm font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-4 py-2"
+                                onClick={() => {
+                                  if (progress.accountName.trim() && progress.bankName.trim() && progress.accountNumber.trim()) {
+                                    updateProgress({ refundDetailsSaved: true });
+                                  }
+                                }}
+                                disabled={!progress.accountName.trim() || !progress.bankName.trim() || !progress.accountNumber.trim()}
+                                className="w-full text-sm font-medium bg-gray-900 hover:bg-gray-800 text-white rounded-lg px-4 py-2 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                               >
-                                Mark refund as sent
+                                Save
                               </button>
                             )}
                           </div>
                         )}
 
-                        {/* No: reason */}
+                        {/* No: reason + Save */}
                         {progress.refundDecision === "no" && (
-                          <div className="space-y-2">
-                            <label className="text-xs font-medium text-gray-700 mb-1 block">Reason (optional)</label>
-                            <textarea
-                              value={progress.noRefundReason}
-                              onChange={(e) => updateProgress({ noRefundReason: e.target.value.slice(0, 300) })}
-                              rows={3}
-                              placeholder="e.g. Deposit forfeited due to unpaid damages"
-                              className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none"
-                            />
+                          <div className="space-y-3">
+                            <div>
+                              <label className="text-xs font-medium text-gray-700 mb-1 block">Reason (optional)</label>
+                              <textarea
+                                value={progress.noRefundReason}
+                                onChange={(e) => updateProgress({ noRefundReason: e.target.value.slice(0, 300) })}
+                                rows={3}
+                                placeholder="e.g. Deposit forfeited due to unpaid damages"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none"
+                              />
+                            </div>
+                            {!readOnly && (
+                              <button
+                                onClick={() => updateProgress({ refundDetailsSaved: true })}
+                                className="w-full text-sm font-medium bg-gray-900 hover:bg-gray-800 text-white rounded-lg px-4 py-2 transition-colors"
+                              >
+                                Save
+                              </button>
+                            )}
                           </div>
                         )}
                       </div>
@@ -2888,6 +2955,52 @@ function TenancyDetailScreen({
           <div className="flex justify-end gap-2 mt-4">
             <Button variant="outline" onClick={() => { setShowDeactivateRenewalDialog(false); setTimeout(() => deactivateRenewalTriggerRef.current?.focus(), 100); }} className="border-gray-200 text-gray-600">Cancel</Button>
             <Button onClick={handleDeactivateRenewal} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0">Deactivate renewal</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Send Refund Confirmation Dialog */}
+      <Dialog open={showSendRefundModal} onOpenChange={(o) => { if (!o) setShowSendRefundModal(false); }}>
+        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-gray-900">Confirm refund</DialogTitle>
+          </DialogHeader>
+          <div className="mt-3 space-y-2 text-sm text-gray-700">
+            <div className="flex justify-between">
+              <span className="text-gray-400">Tenant</span>
+              <span className="font-medium">{tenancy.tenantName}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-gray-400">Amount</span>
+              <span className="font-medium">
+                {progress.refundDecision === "partial" && progress.refundAmount
+                  ? fmtCurrency(Number(progress.refundAmount))
+                  : causesCautionDeposit
+                  ? fmtCurrency(causesCautionDeposit.amount)
+                  : "—"}
+              </span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-gray-400">Account name</span>
+              <span>{progress.accountName}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-gray-400">Bank</span>
+              <span>{progress.bankName}</span>
+            </div>
+            <div className="flex justify-between">
+              <span className="text-gray-400">Account number</span>
+              <span>{progress.accountNumber}</span>
+            </div>
+          </div>
+          <div className="flex justify-end gap-2 mt-5">
+            <Button variant="outline" onClick={() => setShowSendRefundModal(false)} className="border-gray-200 text-gray-600">Cancel</Button>
+            <Button
+              onClick={() => { updateProgress({ refundMarkedSent: true }); setShowSendRefundModal(false); }}
+              className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0"
+            >
+              Confirm &amp; send
+            </Button>
           </div>
         </DialogContent>
       </Dialog>
