@@ -1985,6 +1985,7 @@ function TenancyDetailScreen({
   // Move-out progress (localStorage-persisted)
   const [progress, setProgress] = useState<MoveOutProgress>(() => getMoveOutProgressCached(tenancy.id));
   const [moveOutDateInput, setMoveOutDateInput] = useState("");
+  const refundStepRef = useRef<HTMLDivElement>(null);
 
   function updateProgress(partial: Partial<MoveOutProgress>) {
     const next = { ...progress, ...partial };
@@ -2327,7 +2328,11 @@ function TenancyDetailScreen({
                         />
                         <div className="flex gap-2">
                           <button
-                            onClick={() => { if (moveOutDateInput) updateProgress({ moveOutDate: moveOutDateInput }); }}
+                            onClick={() => {
+                              if (!moveOutDateInput) return;
+                              updateProgress({ moveOutDate: moveOutDateInput });
+                              setTimeout(() => refundStepRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 80);
+                            }}
                             disabled={!moveOutDateInput}
                             className="text-xs font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-3 py-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
                           >
@@ -2361,7 +2366,7 @@ function TenancyDetailScreen({
 
                 {/* Step 2: Caution deposit refund */}
                 {causesCautionDeposit && (
-                  <div className={`p-4 rounded-xl border ${progress.hasMovedOut === true ? "border-gray-200 bg-white" : "border-gray-100 bg-gray-50/50"}`}>
+                  <div ref={refundStepRef} className={`p-4 rounded-xl border ${progress.hasMovedOut === true ? "border-gray-200 bg-white" : "border-gray-100 bg-gray-50/50"}`}>
                     <div className="flex items-center gap-2.5 mb-3">
                       {(progress.refundMarkedSent || progress.refundDecision === "no")
                         ? <span className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center shrink-0"><CheckCircle className="w-3 h-3 text-white" /></span>
