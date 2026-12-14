@@ -749,31 +749,101 @@ export function calcTenancyEarlyRefund(t: Tenancy) {
   return { refundableDeposits, totalRefund };
 }
 
+// ── Move-out progress (localStorage-persisted per tenancy) ────────────────────
+
+export interface MoveOutProgress {
+  hasMovedOut: boolean | null;
+  moveOutDate: string;
+  refundDecision: "yes" | "no" | "partial" | null;
+  noRefundReason: string;
+  refundAmount: string;
+  bankName: string;
+  accountName: string;
+  accountNumber: string;
+  refundMarkedSent: boolean;
+}
+
+const MOVE_OUT_DEFAULTS: MoveOutProgress = {
+  hasMovedOut: null,
+  moveOutDate: "",
+  refundDecision: null,
+  noRefundReason: "",
+  refundAmount: "",
+  bankName: "",
+  accountName: "",
+  accountNumber: "",
+  refundMarkedSent: false,
+};
+
+const _moveOutKey = (id: string) => `lizt.moveout.${id}`;
+const _moveOutCache: Record<string, MoveOutProgress> = {};
+const _moveOutListeners = new Set<() => void>();
+
+export function loadMoveOutProgress(id: string): MoveOutProgress {
+  if (typeof window === "undefined") return { ...MOVE_OUT_DEFAULTS };
+  try {
+    const raw = localStorage.getItem(_moveOutKey(id));
+    return raw ? { ...MOVE_OUT_DEFAULTS, ...JSON.parse(raw) } : { ...MOVE_OUT_DEFAULTS };
+  } catch { return { ...MOVE_OUT_DEFAULTS }; }
+}
+
+export function getMoveOutProgressCached(id: string): MoveOutProgress {
+  if (!(id in _moveOutCache)) {
+    _moveOutCache[id] = loadMoveOutProgress(id);
+  }
+  return _moveOutCache[id];
+}
+
+export function setMoveOutProgressCached(id: string, p: MoveOutProgress) {
+  _moveOutCache[id] = p;
+  if (typeof window !== "undefined") {
+    try { localStorage.setItem(_moveOutKey(id), JSON.stringify(p)); } catch {}
+  }
+  _moveOutListeners.forEach(l => l());
+}
+
+function useMoveOutListenerTick() {
+  const [, setTick] = useState(0);
+  useEffect(() => {
+    const l = () => setTick(n => n + 1);
+    _moveOutListeners.add(l);
+    return () => { _moveOutListeners.delete(l); };
+  }, []);
+}
+
+export function getMoveOutProgressStage(p: MoveOutProgress): "needs_confirmation" | "not_moved_out" | "needs_refund_decision" | "refund_pending" | "completed" {
+  if (p.hasMovedOut === null || p.hasMovedOut === undefined) return "needs_confirmation";
+  if (!p.hasMovedOut) return "not_moved_out";
+  if (!p.refundDecision) return "needs_refund_decision";
+  if (p.refundDecision === "no") return "completed";
+  if (p.refundMarkedSent) return "completed";
+  return "refund_pending";
+}
+
 // MOCK: backend calculates this
 export function isInMoveOutPipeline(t: Tenancy): boolean {
-  return t.renewalStatus !== "active";
+  const endDate = new Date(t.endDate);
+  const today = new Date(MOCK_TODAY);
+  return endDate <= today;
 }
 
 // MOCK: backend calculates this
 export type MoveOutStage = "moving_out" | "needs_date" | "awaiting_confirmation" | "refund_decision" | "refund_due" | "completed";
 export function getMoveOutStage(t: Tenancy): MoveOutStage | null {
   if (!isInMoveOutPipeline(t)) return null;
-  if (t.moveOutConfirmed) {
-    if (t.refundDecision === null || t.refundDecision === undefined) return "refund_decision";
-    if (t.refundDecision === "no") return "completed";
-    // refundDecision === "yes"
-    if (t.refundMarkedSent) return "completed";
-    return "refund_due";
-  }
-  const today = new Date(MOCK_TODAY);
-  const moveOutDate = new Date(t.moveOutDate ?? t.endDate);
-  if (moveOutDate <= today) return "awaiting_confirmation";
-  if (!t.moveOutDateSetByStaff) return "needs_date";
+  const p = getMoveOutProgressCached(t.id);
+  const stage = getMoveOutProgressStage(p);
+  if (stage === "needs_confirmation" || stage === "not_moved_out") return "awaiting_confirmation";
+  if (stage === "needs_refund_decision") return "refund_decision";
+  if (stage === "refund_pending") return "refund_due";
+  if (stage === "completed") return "completed";
   return "moving_out";
 }
 
 // MOCK: backend calculates this
 export function getEffectiveMoveOutDate(t: Tenancy): string {
+  const p = getMoveOutProgressCached(t.id);
+  if (p.moveOutDate) return p.moveOutDate;
   return t.moveOutDate ?? t.endDate;
 }
 
@@ -973,39 +1043,33 @@ function TenancyListScreen({
   const moveOutRangeEnd = Math.min(moveOutSafePage * MOVE_OUT_PAGE_SIZE, moveOutRows.length);
 
   function getMoveOutDepositCell(t: Tenancy): { text: string; cls: string } {
-    const stage = getMoveOutStage(t);
-    if (!stage) return { text: "-", cls: "text-gray-300" };
-    if (stage === "moving_out" || stage === "needs_date" || stage === "awaiting_confirmation") return { text: "After move-out", cls: "text-gray-400" };
-    if (stage === "refund_decision") return { text: "-", cls: "text-gray-300" };
-    if (stage === "refund_due" && !t.refundMarkedSent && t.refundDueDate) {
-      const today = new Date(MOCK_TODAY);
-      const due = new Date(t.refundDueDate);
-      if (due < today) {
-        const days = Math.round((today.getTime() - due.getTime()) / (1000 * 60 * 60 * 24));
-        return { text: `Refund overdue by ${days} ${days === 1 ? "day" : "days"}`, cls: "text-red-600" };
-      }
-      return { text: `Refund due ${fmtDate(t.refundDueDate)}`, cls: "text-gray-600" };
+    const p = getMoveOutProgressCached(t.id);
+    const stage = getMoveOutProgressStage(p);
+    if (stage === "needs_confirmation" || stage === "not_moved_out") return { text: "After move-out", cls: "text-gray-400" };
+    if (stage === "needs_refund_decision") return { text: "-", cls: "text-gray-300" };
+    if (stage === "refund_pending") {
+      if (p.refundMarkedSent) return { text: "Refunded", cls: "text-green-600" };
+      return { text: "Refund pending", cls: "text-orange-600" };
     }
     if (stage === "completed") {
-      if (t.refundDecision === "yes") return { text: "Refunded", cls: "text-green-600" };
-      if (t.refundDecision === "no") return { text: "No refund", cls: "text-gray-500" };
+      if (p.refundDecision === "no") return { text: "No refund", cls: "text-gray-500" };
+      return { text: "Refunded", cls: "text-green-600" };
     }
     return { text: "-", cls: "text-gray-300" };
   }
 
   function MoveOutStageBadge({ t }: { t: Tenancy }) {
-    if (t.moveOutConfirmed) return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Moved out</span>;
-    if (isTenancyHoldover(t)) return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Holdover</span>;
-    const stage = getMoveOutStage(t);
-    if (stage === "needs_date") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Needs a date</span>;
-    if (stage === "awaiting_confirmation") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">Awaiting confirmation</span>;
-    if (stage === "refund_decision") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-purple-50 text-purple-700">Refund decision</span>;
-    if (stage === "refund_due") {
-      const due = t.refundDueDate ? new Date(t.refundDueDate) : null;
-      if (due && due < new Date(MOCK_TODAY)) return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-red-50 text-red-700">Refund overdue</span>;
-      return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">Refund due</span>;
+    useMoveOutListenerTick();
+    const p = getMoveOutProgressCached(t.id);
+    const stage = getMoveOutProgressStage(p);
+    if (stage === "needs_confirmation") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-amber-50 text-amber-700">Awaiting confirmation</span>;
+    if (stage === "not_moved_out") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">Still in property</span>;
+    if (stage === "needs_refund_decision") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-purple-50 text-purple-700">Refund decision</span>;
+    if (stage === "refund_pending") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-orange-50 text-orange-700">Refund pending</span>;
+    if (stage === "completed") {
+      if (p.refundDecision === "no") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">Completed</span>;
+      return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-green-50 text-green-700">Refunded</span>;
     }
-    if (stage === "completed") return <span className="text-xs font-medium px-2 py-0.5 rounded-full bg-green-50 text-green-700">Completed</span>;
     return <span className="text-gray-300 text-sm">-</span>;
   }
 
@@ -1077,7 +1141,7 @@ function TenancyListScreen({
 
   const sorted = useMemo(() => {
     const base = MOCK_TENANCIES.filter((t) => {
-      if (t.status === "ended") return false;
+      if (isInMoveOutPipeline(t)) return false;
       if (holdoverOnly && !isTenancyHoldover(t)) return false;
       const q = search.toLowerCase();
       if (q && !t.tenantName.toLowerCase().includes(q) && !t.propertyName.toLowerCase().includes(q)) return false;
@@ -1918,58 +1982,45 @@ function TenancyDetailScreen({
   const [showDeactivateRenewalDialog, setShowDeactivateRenewalDialog] = useState(false);
   const deactivateRenewalTriggerRef = useRef<HTMLButtonElement>(null);
 
-  // Move-out
-  const [localMoveOutDate, setLocalMoveOutDate] = useState<string | undefined>(tenancy.moveOutDate);
-  const [localMoveOutDateSetByStaff, setLocalMoveOutDateSetByStaff] = useState<boolean>(tenancy.moveOutDateSetByStaff ?? false);
-  const [localMoveOutConfirmed, setLocalMoveOutConfirmed] = useState<boolean>(tenancy.moveOutConfirmed ?? false);
-  const [localActualMoveOutDate, setLocalActualMoveOutDate] = useState<string | undefined>(tenancy.actualMoveOutDate);
-  const [showSetMoveOutDialog, setShowSetMoveOutDialog] = useState(false);
-  const setMoveOutTriggerRef = useRef<HTMLButtonElement>(null);
-  const [showConfirmMoveOutDialog, setShowConfirmMoveOutDialog] = useState(false);
-  const confirmMoveOutTriggerRef = useRef<HTMLButtonElement>(null);
-  const [confirmMoveOutDateInput, setConfirmMoveOutDateInput] = useState("");
-  const [confirmMoveOutError, setConfirmMoveOutError] = useState("");
-  const [isConfirmingMoveOut, setIsConfirmingMoveOut] = useState(false);
-  const [notYetPressed, setNotYetPressed] = useState(false);
+  // Move-out progress (localStorage-persisted)
+  const [progress, setProgress] = useState<MoveOutProgress>(() => getMoveOutProgressCached(tenancy.id));
 
-  // Set move-out date dialog state
-  const [setMoveOutDateInput, setSetMoveOutDateInput] = useState("");
-  const [setMoveOutErrors, setSetMoveOutErrors] = useState({ date: "", reason: "" });
-  const [isSavingSetMoveOut, setIsSavingSetMoveOut] = useState(false);
+  function updateProgress(partial: Partial<MoveOutProgress>) {
+    const next = { ...progress, ...partial };
+    setProgress(next);
+    setMoveOutProgressCached(tenancy.id, next);
+  }
 
-  // Refund
-  const [localRefundDecision, setLocalRefundDecision] = useState<"yes" | "no" | null | undefined>(tenancy.refundDecision);
-  const [localRefundDeductions, setLocalRefundDeductions] = useState<{ id: string; description: string; amount: number }[]>(tenancy.refundDeductions ?? []);
-  const [localRefundDueDate, setLocalRefundDueDate] = useState<string | undefined>(tenancy.refundDueDate);
-  const [localRefundMarkedSent, setLocalRefundMarkedSent] = useState<boolean>(tenancy.refundMarkedSent ?? false);
-  const [localRefundMarkedSentDate, setLocalRefundMarkedSentDate] = useState<string | undefined>(tenancy.refundMarkedSentDate);
-  const [localNoRefundReason, setLocalNoRefundReason] = useState<string>(tenancy.noRefundReason ?? "");
-  const [showRefundQuestionDialog, setShowRefundQuestionDialog] = useState(false);
-  const startRefundTriggerRef = useRef<HTMLButtonElement>(null);
-  const [showYesRefundDialog, setShowYesRefundDialog] = useState(false);
-  const [showNoRefundDialog, setShowNoRefundDialog] = useState(false);
-  const [noRefundReasonInput, setNoRefundReasonInput] = useState("");
-  const [noRefundReasonError, setNoRefundReasonError] = useState("");
-  const [newDeductionDesc, setNewDeductionDesc] = useState("");
-  const [newDeductionAmount, setNewDeductionAmount] = useState("");
-  const [refundDueDateInput, setRefundDueDateInput] = useState("");
-  const [isSendingRefund, setIsSendingRefund] = useState(false);
+  // Seed from mock data on first open (for demo purposes)
+  useEffect(() => {
+    if (!isInMoveOutPipeline(tenancy)) return;
+    const existing = getMoveOutProgressCached(tenancy.id);
+    const hasData = existing.hasMovedOut !== null || existing.refundDecision !== null || existing.refundMarkedSent;
+    if (!hasData) {
+      const causesFee = (tenancy.fees ?? []).find(f => f.refundable);
+      const seeded: MoveOutProgress = {
+        hasMovedOut: tenancy.moveOutConfirmed ?? null,
+        moveOutDate: tenancy.actualMoveOutDate ?? tenancy.moveOutDate ?? "",
+        refundDecision: tenancy.refundDecision ?? null,
+        noRefundReason: tenancy.noRefundReason ?? "",
+        refundAmount: String(causesFee?.amount ?? ""),
+        bankName: "",
+        accountName: "",
+        accountNumber: "",
+        refundMarkedSent: tenancy.refundMarkedSent ?? false,
+      };
+      setMoveOutProgressCached(tenancy.id, seeded);
+      setProgress(seeded);
+    } else {
+      setProgress(existing);
+    }
+  }, [tenancy.id]);
 
   // Computed values
-  const effectiveMoveOut = localMoveOutDate ?? null;
-  const isHoldover = isTenancyHoldover({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined });
-  const isEarlyMoveOut = isTenancyEarlyMoveOut({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined });
-  const earlyMoveOutRefund = calcTenancyEarlyRefund({ ...tenancy, moveOutDate: effectiveMoveOut ?? undefined, fees: localFees });
-  const moveOutAwaitingConfirmation = !localMoveOutConfirmed && (() => {
-    const today = new Date(MOCK_TODAY);
-    const moveOut = new Date(effectiveMoveOut ?? tenancy.endDate);
-    return moveOut <= today;
-  })();
-  const causesCautionDeposit = localFees.find((f) => f.refundable);
-  const causesFees = localFees.some((f) => f.refundable);
-  const totalDeductions = localRefundDeductions.reduce((s, d) => s + d.amount, 0);
-  const refundAmount = causesCautionDeposit ? causesCautionDeposit.amount - totalDeductions : 0;
-  const deductionsExceedDeposit = refundAmount < 0;
+  const causesCautionDeposit = (tenancy.fees ?? []).find((f) => f.refundable);
+  const inMoveOutPipeline = isInMoveOutPipeline(tenancy);
+  const isEarlyMoveOut = isTenancyEarlyMoveOut({ ...tenancy, moveOutDate: undefined });
+  const earlyMoveOutRefund = calcTenancyEarlyRefund({ ...tenancy, moveOutDate: undefined, fees: localFees });
 
   // Handlers
   function handleDeactivateRenewal() {
@@ -1982,73 +2033,6 @@ function TenancyDetailScreen({
   function handleReactivateRenewal() {
     setLocalRenewalStatus("active");
     toast.success("Renewal reactivated");
-  }
-
-  async function handleSaveSetMoveOut() {
-    if (!setMoveOutDateInput) { setSetMoveOutErrors({ date: "Date is required", reason: "" }); return; }
-    const leaseEnd = new Date(tenancy.endDate);
-    const moveOut = new Date(setMoveOutDateInput);
-    const today = new Date(MOCK_TODAY);
-    const maxDate = new Date(leaseEnd);
-    maxDate.setFullYear(maxDate.getFullYear() + 1);
-    if (moveOut < today) { setSetMoveOutErrors({ date: "Date cannot be in the past", reason: "" }); return; }
-    if (moveOut > maxDate) { setSetMoveOutErrors({ date: "Date cannot be more than 12 months after lease end", reason: "" }); return; }
-    setSetMoveOutErrors({ date: "", reason: "" });
-    setIsSavingSetMoveOut(true);
-    await new Promise((r) => setTimeout(r, 600));
-    setLocalMoveOutDate(setMoveOutDateInput);
-    setLocalMoveOutDateSetByStaff(true);
-    setIsSavingSetMoveOut(false);
-    setShowSetMoveOutDialog(false);
-    setSetMoveOutDateInput("");
-    setTimeout(() => setMoveOutTriggerRef.current?.focus(), 100);
-    toast.success("Move-out date saved");
-  }
-
-  async function handleConfirmMoveOut() {
-    if (!confirmMoveOutDateInput) { setConfirmMoveOutError("Date is required"); return; }
-    const today = new Date(MOCK_TODAY);
-    const d = new Date(confirmMoveOutDateInput);
-    if (d > today) { setConfirmMoveOutError("Date cannot be in the future"); return; }
-    setIsConfirmingMoveOut(true);
-    await new Promise((r) => setTimeout(r, 600));
-    setLocalMoveOutConfirmed(true);
-    setLocalActualMoveOutDate(confirmMoveOutDateInput);
-    setIsConfirmingMoveOut(false);
-    setShowConfirmMoveOutDialog(false);
-    setTimeout(() => confirmMoveOutTriggerRef.current?.focus(), 100);
-    toast.success("Tenant marked as moved out");
-  }
-
-  async function handleSendRefund() {
-    if (deductionsExceedDeposit) return;
-    const dueDate = refundDueDateInput || (() => {
-      if (!localActualMoveOutDate) return "";
-      const d = new Date(localActualMoveOutDate);
-      d.setDate(d.getDate() + REFUND_DAYS_AFTER_MOVE_OUT);
-      return d.toISOString().split("T")[0];
-    })();
-    setIsSendingRefund(true);
-    await new Promise((r) => setTimeout(r, 800));
-    setLocalRefundDecision("yes");
-    setLocalRefundDueDate(dueDate);
-    setIsSendingRefund(false);
-    setShowYesRefundDialog(false);
-    toast.success("Refund initiated");
-  }
-
-  async function handleConfirmNoRefund() {
-    if (!noRefundReasonInput.trim()) { setNoRefundReasonError("Reason is required"); return; }
-    setLocalRefundDecision("no");
-    setLocalNoRefundReason(noRefundReasonInput);
-    setShowNoRefundDialog(false);
-    toast.success("No-refund decision recorded");
-  }
-
-  function handleMarkRefundSent() {
-    setLocalRefundMarkedSent(true);
-    setLocalRefundMarkedSentDate(MOCK_TODAY);
-    toast.success("Refund marked as sent");
   }
   const [invoiceForm, setInvoiceForm] = useState<{
     items: { feeName: string; amount: string }[];
@@ -2163,22 +2147,14 @@ function TenancyDetailScreen({
                   >
                     <span>{tenancy.tenantName}</span>
                   </button>
-                  {localMoveOutConfirmed && (
+                  {progress.hasMovedOut === true && (
                     <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
                       Moved out
                     </span>
                   )}
-                  {!localMoveOutConfirmed && isHoldover && (
-                    <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-gray-100 text-gray-600">
-                      Holdover
-                    </span>
-                  )}
                 </div>
-                {localMoveOutConfirmed && localActualMoveOutDate && (
-                  <p className="text-xs text-gray-400 mb-1">Moved out {fmtDate(localActualMoveOutDate)}</p>
-                )}
-                {!localMoveOutConfirmed && isHoldover && effectiveMoveOut && (
-                  <p className="text-xs text-gray-400 mb-1">Holdover until {fmtDate(effectiveMoveOut)}</p>
+                {progress.hasMovedOut === true && progress.moveOutDate && (
+                  <p className="text-xs text-gray-400 mb-1">Moved out {fmtDate(progress.moveOutDate)}</p>
                 )}
                 <button
                   onClick={() => router.push(`/${userRole}/property-detail/${tenancy.propertyId}`)}
@@ -2226,13 +2202,13 @@ function TenancyDetailScreen({
               <span className="text-xs text-gray-400">
                 Renewal: {localRenewalStatus === "active" ? "Active" : localRenewalStatus === "tenant_declined" ? "Declined by tenant" : "Deactivated"}
               </span>
-              {localRenewalStatus === "active" && !localMoveOutConfirmed && !readOnly && (
+              {localRenewalStatus === "active" && progress.hasMovedOut !== true && !readOnly && (
                 <button ref={deactivateRenewalTriggerRef} onClick={() => setShowDeactivateRenewalDialog(true)}
                   className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
                   Deactivate renewal
                 </button>
               )}
-              {localRenewalStatus === "deactivated" && !localMoveOutConfirmed && !readOnly && (
+              {localRenewalStatus === "deactivated" && progress.hasMovedOut !== true && !readOnly && (
                 <button onClick={handleReactivateRenewal}
                   className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
                   Reactivate renewal
@@ -2258,53 +2234,14 @@ function TenancyDetailScreen({
 
             {/* Move-out date row */}
             <div className="mb-4">
-              {localMoveOutConfirmed ? (
-                <div>
-                  <p className="text-xs text-gray-400 mb-1">Move-out date</p>
-                  <p className="text-sm text-gray-900 font-medium">{fmtDate(localActualMoveOutDate ?? getEffectiveMoveOutDate({ ...tenancy, moveOutDate: localMoveOutDate }))}</p>
-                </div>
-              ) : (
-                <div className="flex items-start gap-3 flex-wrap">
-                  <div>
-                    <p className="text-xs text-gray-400 mb-1">Move-out date</p>
-                    <p className={`text-sm font-medium ${isHoldover ? "text-orange-600" : "text-gray-900"}`}>
-                      {localMoveOutDateSetByStaff && localMoveOutDate ? fmtDate(localMoveOutDate) : (fmtDate(tenancy.endDate) + " (default)")}
-                    </p>
-                  </div>
-                  {(localRenewalStatus !== "active" || new Date(tenancy.endDate) < new Date(MOCK_TODAY)) && !readOnly && (
-                    <button
-                      ref={setMoveOutTriggerRef}
-                      onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
-                      className="mt-4 text-xs font-medium text-[#FF5000] hover:underline border border-[#FF5000] rounded-lg px-3 py-1.5 shrink-0"
-                    >
-                      {localMoveOutDateSetByStaff ? "Change move-out date" : "Set move-out date"}
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {/* Awaiting confirmation banner */}
-            {moveOutAwaitingConfirmation && !localMoveOutConfirmed && (
-              <div className="mb-6 p-4 bg-gray-50 border border-gray-200 rounded-xl flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-                <p className="text-sm text-gray-600">Has the tenant moved out?</p>
-                <div className="flex gap-2">
-                  <button
-                    ref={confirmMoveOutTriggerRef}
-                    onClick={() => { setConfirmMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setConfirmMoveOutError(""); setShowConfirmMoveOutDialog(true); }}
-                    className="text-xs font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-3 py-1.5"
-                  >
-                    Yes, moved out
-                  </button>
-                  <button
-                    onClick={() => { setSetMoveOutDateInput(localMoveOutDate ?? tenancy.endDate); setSetMoveOutErrors({ date: "", reason: "" }); setShowSetMoveOutDialog(true); }}
-                    className="text-xs font-medium text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50"
-                  >
-                    Not yet
-                  </button>
-                </div>
+              <div>
+                <p className="text-xs text-gray-400 mb-1">Move-out date</p>
+                <p className="text-sm text-gray-900 font-medium">
+                  {progress.moveOutDate ? fmtDate(progress.moveOutDate) : fmtDate(tenancy.endDate)}
+                  {progress.hasMovedOut === true && <span className="ml-2 text-xs text-gray-400">(moved out)</span>}
+                </p>
               </div>
-            )}
+            </div>
 
             {/* Charges grid */}
             <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-20 gap-y-7 mb-10">
@@ -2325,90 +2262,206 @@ function TenancyDetailScreen({
               </div>
             </div>
 
-            {/* Fees section */}
-            {causesCautionDeposit && (
+            {/* Move-out Process section */}
+            {inMoveOutPipeline && (
               <div className="mb-8 pt-6 border-t border-gray-100">
-                <p className="text-xl font-bold text-gray-900 mb-4">Fees</p>
-                <div className="space-y-2">
-                  {localFees.filter((f) => f.refundable).map((f) => (
-                    <div key={f.id}>
-                      <div className="flex justify-between text-sm items-center">
-                        <span className="text-gray-700">
-                          {f.name}
-                          <span className="ml-2 text-xs text-gray-400">(Refundable)</span>
-                        </span>
-                        <span className="text-gray-900 font-medium">{fmtCurrency(f.amount)}</span>
-                      </div>
-                      {/* Refund status line */}
-                      <div className="mt-1 flex items-center gap-3">
-                        {!localMoveOutConfirmed && (
-                          <span className="text-xs text-gray-400">Refund decision after move-out</span>
-                        )}
-                        {localMoveOutConfirmed && (localRefundDecision === null || localRefundDecision === undefined) && !readOnly && (
-                          <button
-                            ref={startRefundTriggerRef}
-                            onClick={() => setShowRefundQuestionDialog(true)}
-                            className="text-xs font-medium text-[#FF5000] hover:underline"
-                          >
-                            Start refund
+                <p className="text-xl font-bold text-gray-900 mb-5">Move-out Process</p>
+
+                {/* Step 1: Move-out confirmation */}
+                <div className="mb-4 p-4 rounded-xl border border-gray-200 bg-white">
+                  <div className="flex items-center gap-2.5 mb-3">
+                    {progress.hasMovedOut === true
+                      ? <span className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center shrink-0"><CheckCircle className="w-3 h-3 text-white" /></span>
+                      : <span className="w-5 h-5 rounded-full border-2 border-gray-300 shrink-0 text-xs font-semibold text-gray-400 flex items-center justify-center">1</span>
+                    }
+                    <p className="text-sm font-semibold text-gray-900">Move-out confirmation</p>
+                  </div>
+
+                  <div className="ml-7">
+                    {progress.hasMovedOut === true ? (
+                      <div>
+                        <p className="text-sm text-green-700 font-medium">
+                          Confirmed moved out{progress.moveOutDate ? ` on ${fmtDate(progress.moveOutDate)}` : ""}
+                        </p>
+                        {!readOnly && (
+                          <button onClick={() => updateProgress({ hasMovedOut: null, moveOutDate: "" })} className="text-xs text-gray-400 hover:text-gray-600 mt-1 underline underline-offset-2">
+                            Undo
                           </button>
                         )}
-                        {localMoveOutConfirmed && localRefundDecision === "yes" && !localRefundMarkedSent && (() => {
-                          const today = new Date(MOCK_TODAY);
-                          const dueDate = localRefundDueDate ? new Date(localRefundDueDate) : null;
-                          const isOverdue = dueDate && dueDate < today;
-                          const daysOverdue = dueDate ? Math.round((today.getTime() - dueDate.getTime()) / (1000 * 60 * 60 * 24)) : 0;
-                          return (
-                            <div className="flex items-center gap-3 flex-wrap">
-                              {isOverdue ? (
-                                <span className="text-xs font-medium text-red-600">Refund overdue by {daysOverdue} {daysOverdue === 1 ? "day" : "days"}</span>
-                              ) : (
-                                <span className="text-xs text-gray-500">Refund due {dueDate ? fmtDate(localRefundDueDate!) : ""}</span>
-                              )}
-                              {!readOnly && (
-                                <button onClick={handleMarkRefundSent} className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
-                                  Mark as refunded
-                                </button>
-                              )}
-                            </div>
-                          );
-                        })()}
-                        {localMoveOutConfirmed && localRefundDecision === "yes" && localRefundMarkedSent && (
-                          <span className="text-xs text-gray-500">Refunded {localRefundMarkedSentDate ? fmtDate(localRefundMarkedSentDate) : ""}</span>
+                      </div>
+                    ) : (
+                      <div className="space-y-3">
+                        <p className="text-sm text-gray-600">Has <span className="font-medium">{tenancy.tenantName}</span> moved out?</p>
+                        {progress.hasMovedOut === false && (
+                          <p className="text-xs text-orange-600 font-medium">Tenant has not vacated. Lease ended {fmtDate(tenancy.endDate)}.</p>
                         )}
-                        {localMoveOutConfirmed && localRefundDecision === "no" && (
+                        {!readOnly && (
+                          <div className="flex gap-2 flex-wrap">
+                            <button
+                              onClick={() => updateProgress({ hasMovedOut: true, moveOutDate: progress.moveOutDate || tenancy.endDate })}
+                              className="text-xs font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-3 py-1.5"
+                            >
+                              Yes, confirmed
+                            </button>
+                            <button
+                              onClick={() => updateProgress({ hasMovedOut: false })}
+                              className="text-xs font-medium text-gray-600 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50"
+                            >
+                              Not yet
+                            </button>
+                          </div>
+                        )}
+                        {progress.hasMovedOut === true && (
                           <div>
-                            <span className="text-xs text-gray-500">No refund</span>
-                            {localNoRefundReason && <p className="text-xs text-gray-400 mt-0.5">{localNoRefundReason}</p>}
+                            <label className="text-xs font-medium text-gray-700 mb-1 block">Move-out date</label>
+                            <input
+                              type="date"
+                              value={progress.moveOutDate}
+                              max={MOCK_TODAY}
+                              onChange={(e) => updateProgress({ moveOutDate: e.target.value })}
+                              className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] w-48"
+                            />
                           </div>
                         )}
                       </div>
-                    </div>
-                  ))}
+                    )}
+                  </div>
                 </div>
-              </div>
-            )}
 
-            {/* Refund for unused days (early move-out) */}
-            {isEarlyMoveOut && earlyMoveOutRefund && earlyMoveOutRefund.totalRefund > 0 && (
-              <div className="mb-8 pt-6 border-t border-gray-100">
-                <div className="flex items-center justify-between mb-4">
-                  <div>
-                    <p className="text-xl font-bold text-gray-900">Refund for unused days</p>
-                  </div>
-                </div>
-                <div className="space-y-2">
-                  {earlyMoveOutRefund.refundableDeposits.map((f) => (
-                    <div key={f.id} className="flex justify-between text-sm">
-                      <span className="text-gray-700">{f.name}</span>
-                      <span className="text-gray-900">{fmtCurrency(f.amount)}</span>
+                {/* Step 2: Caution deposit refund */}
+                {causesCautionDeposit && (
+                  <div className={`p-4 rounded-xl border ${progress.hasMovedOut === true ? "border-gray-200 bg-white" : "border-gray-100 bg-gray-50/50"}`}>
+                    <div className="flex items-center gap-2.5 mb-3">
+                      {(progress.refundMarkedSent || progress.refundDecision === "no")
+                        ? <span className="w-5 h-5 rounded-full bg-green-500 flex items-center justify-center shrink-0"><CheckCircle className="w-3 h-3 text-white" /></span>
+                        : <span className={`w-5 h-5 rounded-full border-2 shrink-0 text-xs font-semibold flex items-center justify-center ${progress.hasMovedOut === true ? "border-gray-300 text-gray-400" : "border-gray-200 text-gray-300"}`}>2</span>
+                      }
+                      <p className={`text-sm font-semibold ${progress.hasMovedOut === true ? "text-gray-900" : "text-gray-400"}`}>Caution deposit refund</p>
                     </div>
-                  ))}
-                  <div className="pt-2 mt-2 border-t border-gray-100 flex justify-between font-medium text-sm">
-                    <span>Total refund</span>
-                    <span className="text-green-600">{fmtCurrency(earlyMoveOutRefund.totalRefund)}</span>
+
+                    <div className="ml-7">
+                      {progress.hasMovedOut !== true ? (
+                        <p className="text-xs text-gray-400">Available after move-out is confirmed</p>
+                      ) : (progress.refundMarkedSent || progress.refundDecision === "no") ? (
+                        <div>
+                          {progress.refundDecision === "no" && (
+                            <div>
+                              <p className="text-sm text-gray-700 font-medium">No refund</p>
+                              {progress.noRefundReason && <p className="text-xs text-gray-500 mt-1">{progress.noRefundReason}</p>}
+                            </div>
+                          )}
+                          {progress.refundMarkedSent && (
+                            <p className="text-sm text-green-700 font-medium">Refund sent</p>
+                          )}
+                          {!readOnly && (
+                            <button
+                              onClick={() => updateProgress({ refundDecision: null, noRefundReason: "", refundMarkedSent: false, bankName: "", accountName: "", accountNumber: "" })}
+                              className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2"
+                            >
+                              Undo
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        <div className="space-y-4">
+                          {/* Decision selector */}
+                          <div>
+                            <p className="text-sm text-gray-600 mb-2">Will the caution deposit ({fmtCurrency(causesCautionDeposit.amount)}) be refunded?</p>
+                            <div className="flex flex-col gap-2">
+                              {(["yes", "partial", "no"] as const).map((opt) => {
+                                const labels = { yes: "Yes, refund in full", partial: "Partial refund", no: "No refund" };
+                                const sel = progress.refundDecision === opt;
+                                return (
+                                  <button
+                                    key={opt}
+                                    type="button"
+                                    onClick={() => updateProgress({ refundDecision: opt })}
+                                    className={`flex items-center gap-2.5 px-3 py-2 rounded-lg border text-left transition-colors ${sel ? "border-[#FF5000] bg-orange-50" : "border-gray-200 hover:border-gray-300 bg-white"}`}
+                                  >
+                                    <span className={`w-4 h-4 rounded-full border-2 shrink-0 flex items-center justify-center ${sel ? "border-[#FF5000] bg-[#FF5000]" : "border-gray-300"}`}>
+                                      {sel && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+                                    </span>
+                                    <span className={`text-sm ${sel ? "text-orange-700 font-medium" : "text-gray-700"}`}>{labels[opt]}</span>
+                                  </button>
+                                );
+                              })}
+                            </div>
+                          </div>
+
+                          {/* Yes / Partial: bank details */}
+                          {(progress.refundDecision === "yes" || progress.refundDecision === "partial") && (
+                            <div className="space-y-3">
+                              {progress.refundDecision === "partial" && (
+                                <div>
+                                  <label className="text-xs font-medium text-gray-700 mb-1 block">Refund amount (₦)</label>
+                                  <input
+                                    type="number"
+                                    value={progress.refundAmount}
+                                    onChange={(e) => updateProgress({ refundAmount: e.target.value })}
+                                    placeholder={String(causesCautionDeposit.amount)}
+                                    className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                                  />
+                                </div>
+                              )}
+                              <div>
+                                <label className="text-xs font-medium text-gray-700 mb-1 block">Account name</label>
+                                <input
+                                  type="text"
+                                  value={progress.accountName}
+                                  onChange={(e) => updateProgress({ accountName: e.target.value })}
+                                  placeholder="e.g. John Doe"
+                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-gray-700 mb-1 block">Bank name</label>
+                                <input
+                                  type="text"
+                                  value={progress.bankName}
+                                  onChange={(e) => updateProgress({ bankName: e.target.value })}
+                                  placeholder="e.g. GTBank"
+                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                                />
+                              </div>
+                              <div>
+                                <label className="text-xs font-medium text-gray-700 mb-1 block">Account number</label>
+                                <input
+                                  type="text"
+                                  value={progress.accountNumber}
+                                  onChange={(e) => updateProgress({ accountNumber: e.target.value })}
+                                  placeholder="e.g. 0123456789"
+                                  className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]"
+                                />
+                              </div>
+                              {progress.accountName.trim() && progress.bankName.trim() && progress.accountNumber.trim() && !readOnly && (
+                                <button
+                                  onClick={() => updateProgress({ refundMarkedSent: true })}
+                                  className="w-full text-sm font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-4 py-2"
+                                >
+                                  Mark refund as sent
+                                </button>
+                              )}
+                            </div>
+                          )}
+
+                          {/* No: reason */}
+                          {progress.refundDecision === "no" && (
+                            <div className="space-y-2">
+                              <label className="text-xs font-medium text-gray-700 mb-1 block">Reason (optional)</label>
+                              <textarea
+                                value={progress.noRefundReason}
+                                onChange={(e) => updateProgress({ noRefundReason: e.target.value.slice(0, 300) })}
+                                rows={3}
+                                placeholder="e.g. Deposit forfeited due to unpaid damages"
+                                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none"
+                              />
+                            </div>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
             )}
 
@@ -2803,144 +2856,6 @@ function TenancyDetailScreen({
         </DialogContent>
       </Dialog>
 
-      {/* Set / Change Move-Out Date Dialog */}
-      <Dialog open={showSetMoveOutDialog} onOpenChange={(o) => { if (!o) { setShowSetMoveOutDialog(false); setTimeout(() => setMoveOutTriggerRef.current?.focus(), 100); } }}>
-        <DialogContent className="max-w-md bg-white rounded-xl border border-gray-200">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold text-gray-900">Set move-out date</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 mt-2">
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1 block">Move-out date <span className="text-red-500">*</span></label>
-              <p className="text-xs text-gray-400 mb-1">Lease ends {fmtDate(tenancy.endDate)}</p>
-              <input type="date" value={setMoveOutDateInput} onChange={(e) => setSetMoveOutDateInput(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]" />
-              {setMoveOutErrors.date && <p className="text-xs text-red-500 mt-1">{setMoveOutErrors.date}</p>}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 mt-4">
-            <Button variant="outline" onClick={() => { setShowSetMoveOutDialog(false); setTimeout(() => setMoveOutTriggerRef.current?.focus(), 100); }} className="border-gray-200 text-gray-600" disabled={isSavingSetMoveOut}>Cancel</Button>
-            <Button onClick={handleSaveSetMoveOut} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0" disabled={isSavingSetMoveOut}>
-              {isSavingSetMoveOut ? "Saving..." : "Save move-out date"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Confirm Move-Out Dialog */}
-      <Dialog open={showConfirmMoveOutDialog} onOpenChange={(o) => { if (!o) { setShowConfirmMoveOutDialog(false); setTimeout(() => confirmMoveOutTriggerRef.current?.focus(), 100); } }}>
-        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold text-gray-900">Confirm move-out</DialogTitle>
-          </DialogHeader>
-          <div className="mt-2 space-y-3">
-            <p className="text-sm text-gray-600">Enter the actual date the tenant vacated.</p>
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1 block">Move-out date</label>
-              <input type="date" value={confirmMoveOutDateInput} max={MOCK_TODAY}
-                onChange={(e) => { setConfirmMoveOutDateInput(e.target.value); setConfirmMoveOutError(""); }}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]" />
-              {confirmMoveOutError && <p className="text-xs text-red-500 mt-1">{confirmMoveOutError}</p>}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 mt-4">
-            <Button variant="outline" onClick={() => { setShowConfirmMoveOutDialog(false); setTimeout(() => confirmMoveOutTriggerRef.current?.focus(), 100); }} disabled={isConfirmingMoveOut} className="border-gray-200 text-gray-600">Cancel</Button>
-            <Button onClick={handleConfirmMoveOut} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0" disabled={isConfirmingMoveOut}>
-              {isConfirmingMoveOut ? "Confirming..." : "Confirm"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Refund Question Dialog */}
-      <Dialog open={showRefundQuestionDialog} onOpenChange={(o) => { if (!o) { setShowRefundQuestionDialog(false); setTimeout(() => startRefundTriggerRef.current?.focus(), 100); } }}>
-        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold text-gray-900">Caution deposit refund</DialogTitle>
-          </DialogHeader>
-          <p className="text-sm text-gray-600 mt-2">Will the caution deposit of {fmtCurrency(causesCautionDeposit?.amount ?? 0)} be refunded to the tenant?</p>
-          <div className="flex gap-2 mt-4">
-            <Button onClick={() => { setShowRefundQuestionDialog(false); const d = new Date(localActualMoveOutDate ?? MOCK_TODAY); d.setDate(d.getDate() + REFUND_DAYS_AFTER_MOVE_OUT); setRefundDueDateInput(d.toISOString().split("T")[0]); setShowYesRefundDialog(true); }} className="flex-1 bg-[#FF5000] hover:bg-[#E64500] text-white border-0 text-sm">Yes, refund</Button>
-            <Button variant="outline" onClick={() => { setShowRefundQuestionDialog(false); setNoRefundReasonInput(""); setNoRefundReasonError(""); setShowNoRefundDialog(true); }} className="flex-1 border-gray-200 text-gray-700 text-sm">No refund</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* Yes Refund Dialog */}
-      <Dialog open={showYesRefundDialog} onOpenChange={(o) => { if (!o) setShowYesRefundDialog(false); }}>
-        <DialogContent className="max-w-md bg-white rounded-xl border border-gray-200">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold text-gray-900">Refund caution deposit</DialogTitle>
-          </DialogHeader>
-          <div className="space-y-4 mt-2">
-            <div className="flex justify-between text-sm">
-              <span className="text-gray-600">Caution deposit held</span>
-              <span className="font-medium text-gray-900">{fmtCurrency(causesCautionDeposit?.amount ?? 0)}</span>
-            </div>
-            <div>
-              <p className="text-sm font-medium text-gray-700 mb-2">Deductions</p>
-              {localRefundDeductions.length === 0 && <p className="text-xs text-gray-400">No deductions added.</p>}
-              {localRefundDeductions.map((d) => (
-                <div key={d.id} className="flex items-center gap-2 mb-1">
-                  <span className="flex-1 text-sm text-gray-700">{d.description}</span>
-                  <span className="text-sm text-gray-900 tabular-nums">{fmtCurrency(d.amount)}</span>
-                  <button onClick={() => setLocalRefundDeductions((prev) => prev.filter((x) => x.id !== d.id))} className="text-gray-400 hover:text-red-500 text-xs ml-1">Remove</button>
-                </div>
-              ))}
-              <div className="flex gap-2 mt-2">
-                <input value={newDeductionDesc} onChange={(e) => setNewDeductionDesc(e.target.value)} placeholder="Description"
-                  className="flex-1 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-[#FF5000]" />
-                <input value={newDeductionAmount} onChange={(e) => setNewDeductionAmount(e.target.value)} placeholder="Amount" type="number" min="0"
-                  className="w-28 border border-gray-200 rounded-lg px-2 py-1.5 text-xs focus:outline-none focus:border-[#FF5000]" />
-                <button onClick={() => { if (!newDeductionDesc.trim() || !newDeductionAmount) return; setLocalRefundDeductions((prev) => [...prev, { id: `ded-${Date.now()}`, description: newDeductionDesc.trim(), amount: Number(newDeductionAmount) }]); setNewDeductionDesc(""); setNewDeductionAmount(""); }}
-                  className="text-xs text-[#FF5000] font-medium whitespace-nowrap hover:underline">Add deduction</button>
-              </div>
-            </div>
-            <div className={`flex justify-between text-sm font-semibold pt-2 border-t ${deductionsExceedDeposit ? "border-red-100" : "border-gray-100"}`}>
-              <span>Refund amount</span>
-              <span className={deductionsExceedDeposit ? "text-red-600" : "text-gray-900"}>{fmtCurrency(Math.abs(refundAmount))}</span>
-            </div>
-            {deductionsExceedDeposit && (
-              <p className="text-xs text-red-600">Deductions exceed the deposit. The tenant owes {fmtCurrency(Math.abs(refundAmount))}.</p>
-            )}
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1 block">Refund due date</label>
-              <input type="date" value={refundDueDateInput} onChange={(e) => setRefundDueDateInput(e.target.value)}
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000]" />
-            </div>
-            <p className="text-xs text-gray-400">The refund is sent to the tenant through disbursements.</p>
-          </div>
-          <div className="flex justify-end gap-2 mt-4">
-            <Button variant="outline" onClick={() => setShowYesRefundDialog(false)} disabled={isSendingRefund} className="border-gray-200 text-gray-600">Cancel</Button>
-            <Button onClick={handleSendRefund} disabled={isSendingRefund || deductionsExceedDeposit} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0">
-              {isSendingRefund ? "Sending..." : "Send refund"}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
-
-      {/* No Refund Dialog */}
-      <Dialog open={showNoRefundDialog} onOpenChange={(o) => { if (!o) setShowNoRefundDialog(false); }}>
-        <DialogContent className="max-w-sm bg-white rounded-xl border border-gray-200">
-          <DialogHeader>
-            <DialogTitle className="text-base font-semibold text-gray-900">No refund</DialogTitle>
-          </DialogHeader>
-          <div className="mt-2 space-y-3">
-            <div>
-              <label className="text-sm font-medium text-gray-700 mb-1 block">Reason <span className="text-red-500">*</span></label>
-              <textarea value={noRefundReasonInput} onChange={(e) => { setNoRefundReasonInput(e.target.value.slice(0, 300)); setNoRefundReasonError(""); }}
-                rows={3} placeholder="e.g. Deposit forfeited due to unpaid damages"
-                className="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] resize-none" />
-              <p className="text-xs text-gray-400 mt-1 text-right">{noRefundReasonInput.length}/300</p>
-              {noRefundReasonError && <p className="text-xs text-red-500">{noRefundReasonError}</p>}
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 mt-4">
-            <Button variant="outline" onClick={() => setShowNoRefundDialog(false)} className="border-gray-200 text-gray-600">Cancel</Button>
-            <Button onClick={handleConfirmNoRefund} className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0">Confirm</Button>
-          </div>
-        </DialogContent>
-      </Dialog>
     </div>
   );
 }
