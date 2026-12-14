@@ -1984,6 +1984,7 @@ function TenancyDetailScreen({
 
   // Move-out progress (localStorage-persisted)
   const [progress, setProgress] = useState<MoveOutProgress>(() => getMoveOutProgressCached(tenancy.id));
+  const [moveOutDateInput, setMoveOutDateInput] = useState("");
 
   function updateProgress(partial: Partial<MoveOutProgress>) {
     const next = { ...progress, ...partial };
@@ -2278,27 +2279,14 @@ function TenancyDetailScreen({
                   </div>
 
                   <div className="ml-7">
-                    {progress.hasMovedOut === true ? (
-                      <div>
-                        <p className="text-sm text-green-700 font-medium">
-                          Confirmed moved out{progress.moveOutDate ? ` on ${fmtDate(progress.moveOutDate)}` : ""}
-                        </p>
-                        {!readOnly && (
-                          <button onClick={() => updateProgress({ hasMovedOut: null, moveOutDate: "" })} className="text-xs text-gray-400 hover:text-gray-600 mt-1 underline underline-offset-2">
-                            Undo
-                          </button>
-                        )}
-                      </div>
-                    ) : (
+                    {/* State 1: Question not yet answered */}
+                    {(progress.hasMovedOut === null || progress.hasMovedOut === undefined) && (
                       <div className="space-y-3">
                         <p className="text-sm text-gray-600">Has <span className="font-medium">{tenancy.tenantName}</span> moved out?</p>
-                        {progress.hasMovedOut === false && (
-                          <p className="text-xs text-orange-600 font-medium">Tenant has not vacated. Lease ended {fmtDate(tenancy.endDate)}.</p>
-                        )}
                         {!readOnly && (
                           <div className="flex gap-2 flex-wrap">
                             <button
-                              onClick={() => updateProgress({ hasMovedOut: true, moveOutDate: progress.moveOutDate || tenancy.endDate })}
+                              onClick={() => { setMoveOutDateInput(""); updateProgress({ hasMovedOut: true, moveOutDate: "" }); }}
                               className="text-xs font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-3 py-1.5"
                             >
                               Yes, confirmed
@@ -2311,17 +2299,60 @@ function TenancyDetailScreen({
                             </button>
                           </div>
                         )}
-                        {progress.hasMovedOut === true && (
-                          <div>
-                            <label className="text-xs font-medium text-gray-700 mb-1 block">Move-out date</label>
-                            <input
-                              type="date"
-                              value={progress.moveOutDate}
-                              max={MOCK_TODAY}
-                              onChange={(e) => updateProgress({ moveOutDate: e.target.value })}
-                              className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] w-48"
-                            />
-                          </div>
+                      </div>
+                    )}
+
+                    {/* State 2: Tenant has not moved out */}
+                    {progress.hasMovedOut === false && (
+                      <div className="space-y-2">
+                        <p className="text-xs text-orange-600 font-medium">Tenant has not vacated. Lease ended {fmtDate(tenancy.endDate)}.</p>
+                        {!readOnly && (
+                          <button onClick={() => updateProgress({ hasMovedOut: null })} className="text-xs text-gray-400 hover:text-gray-600 underline underline-offset-2">
+                            Change answer
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {/* State 3: Yes selected, awaiting date */}
+                    {progress.hasMovedOut === true && !progress.moveOutDate && (
+                      <div className="space-y-3">
+                        <p className="text-sm text-gray-600">When did <span className="font-medium">{tenancy.tenantName}</span> move out?</p>
+                        <input
+                          type="date"
+                          value={moveOutDateInput}
+                          max={MOCK_TODAY}
+                          onChange={(e) => setMoveOutDateInput(e.target.value)}
+                          className="border border-gray-200 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-[#FF5000] w-48 block"
+                        />
+                        <div className="flex gap-2">
+                          <button
+                            onClick={() => { if (moveOutDateInput) updateProgress({ moveOutDate: moveOutDateInput }); }}
+                            disabled={!moveOutDateInput}
+                            className="text-xs font-medium bg-[#FF5000] hover:bg-[#E64500] text-white rounded-lg px-3 py-1.5 disabled:opacity-40 disabled:cursor-not-allowed"
+                          >
+                            Confirm date
+                          </button>
+                          <button
+                            onClick={() => { setMoveOutDateInput(""); updateProgress({ hasMovedOut: null }); }}
+                            className="text-xs text-gray-500 border border-gray-200 rounded-lg px-3 py-1.5 hover:bg-gray-50"
+                          >
+                            Cancel
+                          </button>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* State 4: Confirmed with date */}
+                    {progress.hasMovedOut === true && progress.moveOutDate && (
+                      <div>
+                        <p className="text-sm text-green-700 font-medium">
+                          Confirmed moved out on {fmtDate(progress.moveOutDate)}
+                        </p>
+                        {!readOnly && (
+                          <button onClick={() => { setMoveOutDateInput(""); updateProgress({ hasMovedOut: null, moveOutDate: "" }); }} className="text-xs text-gray-400 hover:text-gray-600 mt-1 underline underline-offset-2">
+                            Undo
+                          </button>
                         )}
                       </div>
                     )}
