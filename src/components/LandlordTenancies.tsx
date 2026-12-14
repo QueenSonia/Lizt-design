@@ -2973,10 +2973,12 @@ function TenancyDetailScreen({
             <div className="flex justify-between">
               <span className="text-gray-400">Amount</span>
               <span className="font-medium">
-                {progress.refundDecision === "partial" && progress.refundAmount
-                  ? fmtCurrency(Number(progress.refundAmount))
+                {progress.refundDecision === "partial"
+                  ? (progress.refundAmount ? fmtCurrency(Number(progress.refundAmount)) : "—")
                   : causesCautionDeposit
                   ? fmtCurrency(causesCautionDeposit.amount)
+                  : progress.refundAmount
+                  ? fmtCurrency(Number(progress.refundAmount))
                   : "—"}
               </span>
             </div>
