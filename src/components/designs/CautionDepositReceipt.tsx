@@ -87,28 +87,30 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
         <div className="bg-white w-full max-w-[480px] shadow-sm">
 
           {/* Letterhead */}
-          <div className="px-10 pt-10 pb-8">
-            <Image
-              alt="Property Kraft"
-              src="/designs/receipt/property-kraft.png"
-              width={130}
-              height={44}
-              className="h-[38px] w-auto mb-5"
-            />
-            <div className="space-y-0.5">
-              <p className="text-xs text-gray-500">{data.landlordName}</p>
-              <p className="text-xs text-gray-500">{data.landlordAddress}</p>
-              <p className="text-xs text-gray-500">{data.landlordPhone} · {data.landlordEmail}</p>
+          <div className="px-10 pt-10 pb-8 flex items-start justify-between gap-4">
+            <div>
+              <Image
+                alt="Property Kraft"
+                src="/designs/receipt/property-kraft.png"
+                width={130}
+                height={44}
+                className="h-[38px] w-auto mb-5"
+              />
+              <div className="space-y-0.5">
+                <p className="text-xs text-gray-500">{data.landlordName}</p>
+                <p className="text-xs text-gray-500">{data.landlordAddress}</p>
+                <p className="text-xs text-gray-500">{data.landlordPhone} · {data.landlordEmail}</p>
+              </div>
             </div>
+            <h1 className="text-lg font-bold text-gray-900 tracking-tight shrink-0">
+              Receipt
+            </h1>
           </div>
 
           <Divider />
 
-          {/* Title + meta */}
+          {/* Date */}
           <div className="px-10 py-7">
-            <h1 className="text-lg font-bold text-gray-900 tracking-tight mb-4">
-              Official Receipt
-            </h1>
             <div>
               <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Date</p>
               <p className="text-sm text-gray-900 font-medium">{data.paymentDate}</p>
