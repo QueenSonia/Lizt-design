@@ -180,20 +180,6 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
             </p>
           </div>
 
-          {/* Signature section */}
-          <div className="px-6 sm:px-10 py-8 sm:py-10">
-            <div className="flex flex-col sm:flex-row sm:justify-between gap-10 sm:gap-16">
-              <div className="flex-1">
-                <div className="border-b border-gray-400 mb-2 h-8" />
-                <p className="text-[10px] sm:text-[11px] text-gray-500 uppercase tracking-wide">Authorized Signature</p>
-              </div>
-              <div className="flex-1">
-                <div className="border-b border-gray-400 mb-2 h-8" />
-                <p className="text-[10px] sm:text-[11px] text-gray-500 uppercase tracking-wide">Date</p>
-              </div>
-            </div>
-          </div>
-
           {/* Footer */}
           <div className="border-t border-gray-200 px-6 sm:px-10 py-4 flex items-center justify-between">
             <p className="text-[10px] sm:text-[11px] text-gray-400">Received with thanks.</p>
