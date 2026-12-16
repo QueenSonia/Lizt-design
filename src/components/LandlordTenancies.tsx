@@ -2184,7 +2184,7 @@ function TenancyDetailScreen({
   const refundStepRef = useRef<HTMLDivElement>(null);
   const [showSendRefundModal, setShowSendRefundModal] = useState(false);
 
-  const [showCoTenantsDetail, setShowCoTenantsDetail] = useState(false);
+  const [showCoTenantsModal, setShowCoTenantsModal] = useState(false);
   const [showCoTenantsDialog, setShowCoTenantsDialog] = useState(false);
   const [localCoTenants, setLocalCoTenants] = useState<CoTenant[]>(tenancy.coTenants ?? []);
   const [localRentResponsibility, setLocalRentResponsibility] = useState<RentResponsibility>(tenancy.rentResponsibility ?? "lead");
@@ -2316,94 +2316,6 @@ function TenancyDetailScreen({
   const handleAction = (label: string) => {
     toast.success(`${label} — sent via WhatsApp.`);
   };
-
-  if (showCoTenantsDetail) {
-    return (
-      <div className="flex flex-col h-full bg-[#F8F7F4] overflow-hidden">
-        <div className="bg-white border-b border-gray-200 px-4 sm:px-6 py-3 flex items-center gap-3 shrink-0">
-          <button
-            onClick={() => setShowCoTenantsDetail(false)}
-            className="p-1.5 rounded-lg hover:bg-gray-100 text-gray-500 transition-colors"
-          >
-            <ChevronLeft className="w-5 h-5" />
-          </button>
-          <div className="flex-1 min-w-0">
-            <p className="text-sm font-semibold text-gray-900">Co-tenants</p>
-            <p className="text-xs text-gray-400 truncate">{tenancy.tenantName} · {tenancy.propertyName}</p>
-          </div>
-          {!readOnly && (
-            <button
-              onClick={() => {
-                setDialogCoTenants(localCoTenants.map(ct => ({ ...ct, receives: { ...ct.receives } })));
-                setDialogRentResp(localRentResponsibility);
-                setDialogErrors({});
-                setResponsibilityResetWarning(false);
-                setShowCoTenantsDialog(true);
-              }}
-              className="text-xs font-medium border border-gray-200 text-gray-600 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors"
-            >
-              Edit
-            </button>
-          )}
-        </div>
-
-        <div className="flex-1 overflow-y-auto px-4 sm:px-6 py-5">
-          <div className="bg-white rounded-xl shadow-sm p-6 max-w-2xl">
-            {localCoTenants.length === 0 ? (
-              <div className="flex items-center justify-between py-2">
-                <p className="text-sm text-gray-400">No co-tenants on this tenancy</p>
-                {!readOnly && (
-                  <button
-                    onClick={() => {
-                      setDialogCoTenants([]);
-                      setDialogRentResp("lead");
-                      setDialogErrors({});
-                      setResponsibilityResetWarning(false);
-                      setShowCoTenantsDialog(true);
-                    }}
-                    className="text-xs font-medium border border-gray-200 text-gray-600 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors"
-                  >
-                    Add co-tenant
-                  </button>
-                )}
-              </div>
-            ) : (
-              <div className="space-y-0 divide-y divide-gray-100">
-                {/* Lead tenant */}
-                <div className="py-4 first:pt-0">
-                  <div className="flex items-center justify-between mb-1">
-                    <p className="text-sm font-semibold text-gray-900">{tenancy.tenantName}</p>
-                    <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Lead tenant</span>
-                  </div>
-                  <p className="text-xs text-gray-400">{tenancy.tenantPhone}</p>
-                </div>
-
-                {/* Co-tenants */}
-                {localCoTenants.map((ct) => (
-                  <div key={ct.id} className="py-4">
-                    <p className="text-sm font-semibold text-gray-900 mb-1">{ct.name}</p>
-                    <div className="space-y-0.5">
-                      <p className="text-xs text-gray-500">{ct.relationship}</p>
-                      <p className="text-xs text-gray-500">{ct.whatsappNumber}</p>
-                      <p className="text-xs text-gray-400">{receivesLabel(ct)}</p>
-                    </div>
-                  </div>
-                ))}
-
-                {/* Rent responsibility */}
-                <div className="py-4">
-                  <p className="text-xs text-gray-400">Rent responsibility</p>
-                  <p className="text-sm text-gray-700 mt-0.5 font-medium">
-                    {rentResponsibilityLabel(localRentResponsibility, localCoTenants)}
-                  </p>
-                </div>
-              </div>
-            )}
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="flex flex-col h-full bg-[#F8F7F4] overflow-hidden">
@@ -2576,19 +2488,26 @@ function TenancyDetailScreen({
             {/* Co-tenants row */}
             {!inMoveOutPipeline && (
               <div className="mb-8 pt-6 border-t border-gray-100">
+                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Co-tenants</p>
                 <button
-                  onClick={() => setShowCoTenantsDetail(true)}
-                  className="w-full flex items-center justify-between py-2 hover:opacity-70 transition-opacity text-left"
+                  onClick={() => setShowCoTenantsModal(true)}
+                  className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 hover:border-gray-300 transition-colors text-left"
                 >
                   <div>
-                    <p className="text-sm font-semibold text-gray-900">Co-tenants</p>
-                    <p className="text-xs text-gray-400 mt-0.5">
+                    <p className="text-sm font-medium text-gray-900">
                       {localCoTenants.length === 0
                         ? "No co-tenants"
-                        : `${localCoTenants.length} co-tenant${localCoTenants.length > 1 ? "s" : ""}`}
+                        : localCoTenants.length === 1
+                        ? `${localCoTenants[0].name}`
+                        : `${localCoTenants[0].name} and ${localCoTenants.length - 1} other${localCoTenants.length - 1 > 1 ? "s" : ""}`}
+                    </p>
+                    <p className="text-xs text-gray-400 mt-0.5">
+                      {localCoTenants.length === 0
+                        ? "Tap to add co-tenants"
+                        : `${localCoTenants.length} co-tenant${localCoTenants.length > 1 ? "s" : ""} · Tap to view details`}
                     </p>
                   </div>
-                  <ChevronRight className="w-4 h-4 text-gray-300 shrink-0" />
+                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
                 </button>
               </div>
             )}
@@ -3270,6 +3189,105 @@ function TenancyDetailScreen({
         currentPaymentFrequency={effectivePaymentFrequency}
         currentExpiryDate={tenancy.endDate}
       />
+
+      {/* Co-tenants View Modal */}
+      <Dialog open={showCoTenantsModal} onOpenChange={(o) => { if (!o) setShowCoTenantsModal(false); }}>
+        <DialogContent className="max-w-md bg-white rounded-xl border border-gray-200">
+          <DialogHeader>
+            <div className="flex items-center justify-between">
+              <DialogTitle className="text-base font-semibold text-gray-900">Co-tenants</DialogTitle>
+              {!readOnly && (
+                <button
+                  onClick={() => {
+                    setShowCoTenantsModal(false);
+                    setDialogCoTenants(localCoTenants.map(ct => ({ ...ct, receives: { ...ct.receives } })));
+                    setDialogRentResp(localRentResponsibility);
+                    setDialogErrors({});
+                    setResponsibilityResetWarning(false);
+                    setShowCoTenantsDialog(true);
+                  }}
+                  className="text-xs font-medium border border-gray-200 text-gray-600 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors"
+                >
+                  Edit
+                </button>
+              )}
+            </div>
+          </DialogHeader>
+
+          {localCoTenants.length === 0 ? (
+            <div className="mt-4 text-center py-6">
+              <p className="text-sm text-gray-400 mb-3">No co-tenants on this tenancy</p>
+              {!readOnly && (
+                <button
+                  onClick={() => {
+                    setShowCoTenantsModal(false);
+                    setDialogCoTenants([]);
+                    setDialogRentResp("lead");
+                    setDialogErrors({});
+                    setResponsibilityResetWarning(false);
+                    setShowCoTenantsDialog(true);
+                  }}
+                  className="text-xs font-medium border border-gray-200 text-gray-600 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors"
+                >
+                  Add co-tenant
+                </button>
+              )}
+            </div>
+          ) : (
+            <div className="mt-4 divide-y divide-gray-100">
+              {/* Lead tenant */}
+              {(() => {
+                const leadIsResponsible = localRentResponsibility === "lead";
+                return (
+                  <div className="pb-4">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">{tenancy.tenantName}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{tenancy.tenantPhone}</p>
+                      </div>
+                      <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full shrink-0">Lead tenant</span>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-2">
+                      {leadIsResponsible || localRentResponsibility === "joint" ? (
+                        <span className="text-xs bg-orange-50 text-orange-700 border border-orange-100 px-2 py-0.5 rounded-full">Pays rent</span>
+                      ) : null}
+                      <span className="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">Rent reminders</span>
+                      <span className="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">Maintenance requests</span>
+                      <span className="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">Renewal letters</span>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Co-tenants */}
+              {localCoTenants.map((ct) => {
+                const isResponsible = localRentResponsibility === ct.id || localRentResponsibility === "joint";
+                return (
+                  <div key={ct.id} className="py-4">
+                    <div className="flex items-start justify-between gap-2 mb-2">
+                      <div>
+                        <p className="text-sm font-semibold text-gray-900">{ct.name}</p>
+                        <p className="text-xs text-gray-400 mt-0.5">{ct.relationship} · {ct.whatsappNumber}</p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 mt-1">
+                      {isResponsible && (
+                        <span className="text-xs bg-orange-50 text-orange-700 border border-orange-100 px-2 py-0.5 rounded-full">Pays rent</span>
+                      )}
+                      {ct.receives.payments && (
+                        <span className="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">Rent reminders</span>
+                      )}
+                      {ct.receives.maintenance && (
+                        <span className="text-xs bg-blue-50 text-blue-700 border border-blue-100 px-2 py-0.5 rounded-full">Maintenance updates</span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* Edit Co-tenants Dialog */}
       <Dialog open={showCoTenantsDialog} onOpenChange={(o) => { if (!o) setShowCoTenantsDialog(false); }}>
