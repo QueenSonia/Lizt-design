@@ -14,11 +14,8 @@ interface CautionDepositData {
   landlordEmail: string;
   landlordAddress: string;
   cautionDepositAmount: number;
-  leaseStartDate: string;
-  leaseEndDate: string;
   paymentDate?: string;
   modeOfPayment?: string;
-  transactionId?: string;
 }
 
 const MOCK_DATA: CautionDepositData = {
@@ -32,172 +29,181 @@ const MOCK_DATA: CautionDepositData = {
   landlordEmail: "hello@propertykraft.com",
   landlordAddress: "21 Ibiyinka Salvador, Lekki",
   cautionDepositAmount: 1500000,
-  leaseStartDate: "January 1, 2027",
-  leaseEndDate: "December 31, 2027",
   modeOfPayment: "Bank Transfer",
-  transactionId: "TXN-CDP-2026-004821",
 };
 
 function formatCurrency(amount: number) {
-  return `₦${(amount ?? 0).toLocaleString("en-NG")}`;
+  return `₦${(amount ?? 0).toLocaleString("en-NG")}.00`;
 }
 
-function CautionDepositReceiptScreen({
-  data,
-}: {
-  data: CautionDepositData;
-}) {
+function amountToWords(amount: number): string {
+  if (amount === 0) return "Zero Naira Only";
+
+  const ones = [
+    "", "One", "Two", "Three", "Four", "Five", "Six", "Seven", "Eight", "Nine",
+    "Ten", "Eleven", "Twelve", "Thirteen", "Fourteen", "Fifteen", "Sixteen",
+    "Seventeen", "Eighteen", "Nineteen",
+  ];
+  const tens = ["", "", "Twenty", "Thirty", "Forty", "Fifty", "Sixty", "Seventy", "Eighty", "Ninety"];
+
+  function convertHundreds(n: number): string {
+    if (n === 0) return "";
+    if (n < 20) return ones[n];
+    if (n < 100) return tens[Math.floor(n / 10)] + (n % 10 ? " " + ones[n % 10] : "");
+    return ones[Math.floor(n / 100)] + " Hundred" + (n % 100 ? " and " + convertHundreds(n % 100) : "");
+  }
+
+  const billions = Math.floor(amount / 1_000_000_000);
+  const millions = Math.floor((amount % 1_000_000_000) / 1_000_000);
+  const thousands = Math.floor((amount % 1_000_000) / 1_000);
+  const remainder = amount % 1_000;
+
+  const parts: string[] = [];
+  if (billions) parts.push(convertHundreds(billions) + " Billion");
+  if (millions) parts.push(convertHundreds(millions) + " Million");
+  if (thousands) parts.push(convertHundreds(thousands) + " Thousand");
+  if (remainder) parts.push(convertHundreds(remainder));
+
+  return parts.join(", ") + " Naira Only";
+}
+
+function Row({ label, value, valueClass }: { label: string; value: React.ReactNode; valueClass?: string }) {
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="flex gap-0 border-b border-gray-200 last:border-b-0">
+      <div className="w-[38%] sm:w-[32%] shrink-0 py-3 sm:py-3.5 px-4 sm:px-6 bg-gray-50 border-r border-gray-200">
+        <span className="text-[11px] sm:text-xs text-gray-500 font-medium uppercase tracking-wide">{label}</span>
+      </div>
+      <div className={`flex-1 py-3 sm:py-3.5 px-4 sm:px-6 ${valueClass ?? ""}`}>
+        {value}
+      </div>
+    </div>
+  );
+}
+
+function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
+  return (
+    <div className="min-h-screen bg-gray-100">
       <div className="px-6 py-4">
         <Image
           alt="Lizt"
           src="/designs/receipt/lizt.png"
           width={120}
           height={40}
-          className="h-[40px] w-auto"
+          className="h-[36px] w-auto"
         />
       </div>
 
-      <div className="flex justify-center px-4 pb-8 sm:pb-12">
-        <div className="bg-white max-w-[800px] w-full px-6 sm:px-8 md:px-12 lg:px-16 py-10 sm:py-12 md:py-16">
+      <div className="flex justify-center px-4 pb-10 sm:pb-14">
+        <div className="bg-white w-full max-w-[720px] shadow-sm border border-gray-200">
 
-          {/* Mobile header */}
-          <div className="sm:hidden mb-10">
-            <div className="flex justify-between items-start mb-6">
-              <Image
-                alt="Property Kraft"
-                src="/designs/receipt/property-kraft.png"
-                width={120}
-                height={40}
-                className="h-[40px] w-auto"
-              />
-              <div className="text-right">
-                <h1 className="text-base font-bold text-gray-900 mb-1.5 tracking-tight">
-                  CAUTION DEPOSIT RECEIPT
-                </h1>
-                <p className="text-[10px] text-gray-600">
-                  Receipt #{data.receiptId}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Desktop header */}
-          <div className="hidden sm:flex justify-between items-start mb-16 md:mb-20">
+          {/* Letterhead */}
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-5 px-6 sm:px-10 pt-8 sm:pt-10 pb-6 border-b border-gray-200">
             <Image
               alt="Property Kraft"
               src="/designs/receipt/property-kraft.png"
-              width={150}
-              height={50}
-              className="h-[50px] w-auto"
+              width={140}
+              height={48}
+              className="h-[44px] w-auto"
             />
-            <div className="text-right">
-              <h1 className="text-2xl md:text-3xl font-bold text-gray-900 mb-2 tracking-tight">
-                CAUTION DEPOSIT RECEIPT
-              </h1>
-              <p className="text-xs text-gray-600">
-                Receipt #{data.receiptId}
+            <div className="text-left sm:text-right space-y-0.5">
+              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordName}</p>
+              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordAddress}</p>
+              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordPhone}</p>
+              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordEmail}</p>
+            </div>
+          </div>
+
+          {/* Receipt title band */}
+          <div className="bg-gray-900 px-6 sm:px-10 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
+            <h1 className="text-sm sm:text-base font-bold text-white tracking-widest uppercase">
+              Official Receipt
+            </h1>
+            <div className="text-left sm:text-right space-y-0.5">
+              <p className="text-[10px] sm:text-[11px] text-gray-300">
+                Receipt No: <span className="text-white font-medium">{data.receiptId}</span>
+              </p>
+              <p className="text-[10px] sm:text-[11px] text-gray-300">
+                Date: <span className="text-white font-medium">{data.paymentDate}</span>
               </p>
             </div>
           </div>
 
-          {/* Info section */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-8 sm:gap-16 mb-10 sm:mb-14 md:mb-16">
-            <div className="space-y-5 sm:space-y-6">
-              <div>
-                <p className="text-[10px] sm:text-[11px] text-gray-500 mb-2">Tenant</p>
-                <p className="text-[13px] sm:text-sm font-medium text-gray-900">
-                  {data.tenantName}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] sm:text-[11px] text-gray-500 mb-2">Phone</p>
-                <p className="text-[13px] sm:text-sm text-gray-900">
-                  {data.tenantPhone}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] sm:text-[11px] text-gray-500 mb-2">Property</p>
-                <p className="text-[13px] sm:text-sm text-gray-900 leading-relaxed">
-                  {data.propertyName}
-                </p>
-                <p className="text-[11px] sm:text-xs text-gray-500 mt-1 leading-relaxed">
-                  {data.propertyAddress}
-                </p>
-              </div>
-            </div>
-
-            <div className="space-y-5 sm:space-y-6">
-              <div>
-                <p className="text-[10px] sm:text-[11px] text-gray-500 mb-2">Date</p>
-                <p className="text-[13px] sm:text-sm text-gray-900">
-                  {data.paymentDate}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] sm:text-[11px] text-gray-500 mb-2">Mode of Payment</p>
-                <p className="text-[13px] sm:text-sm text-gray-900">
-                  {data.modeOfPayment}
-                </p>
-              </div>
-            </div>
-          </div>
-
-          {/* Deposit breakdown */}
-          <div className="mb-10 sm:mb-14 md:mb-16">
-            <div className="bg-gray-900 text-white px-4 sm:px-5 py-3.5 sm:py-4 flex justify-between items-center mb-1">
-              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide">
-                Description
-              </span>
-              <span className="text-[10px] sm:text-xs font-semibold uppercase tracking-wide">
-                Amount
-              </span>
-            </div>
-
-            <div>
-              <div className="px-4 sm:px-5 py-4 sm:py-5 flex justify-between items-start gap-3 sm:gap-4 bg-gray-50">
-                <div className="flex-1">
-                  <span className="text-[13px] sm:text-sm text-gray-700 leading-relaxed">
-                    Caution Deposit
-                  </span>
-                  <p className="text-[11px] sm:text-xs text-gray-400 mt-1">
-                    Refundable at the end of tenancy, subject to the terms of the tenancy agreement
+          {/* Receipt body */}
+          <div className="border-b border-gray-200">
+            <Row
+              label="Received from"
+              value={
+                <div>
+                  <p className="text-[13px] sm:text-sm font-semibold text-gray-900">{data.tenantName}</p>
+                  <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5">{data.tenantPhone}</p>
+                </div>
+              }
+            />
+            <Row
+              label="The sum of"
+              value={
+                <div>
+                  <p className="text-lg sm:text-xl font-bold text-gray-900 tabular-nums">
+                    {formatCurrency(data.cautionDepositAmount)}
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-gray-500 mt-1 italic leading-relaxed">
+                    ({amountToWords(data.cautionDepositAmount)})
                   </p>
                 </div>
-                <span className="text-[13px] sm:text-sm font-medium text-gray-900 tabular-nums whitespace-nowrap">
-                  {formatCurrency(data.cautionDepositAmount)}
-                </span>
-              </div>
+              }
+            />
+            <Row
+              label="Being payment for"
+              value={
+                <div>
+                  <p className="text-[13px] sm:text-sm font-medium text-gray-900">
+                    Caution Deposit
+                  </p>
+                  <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5 leading-relaxed">
+                    {data.propertyName}, {data.propertyAddress}
+                  </p>
+                </div>
+              }
+            />
+            <Row
+              label="Mode of payment"
+              value={
+                <p className="text-[13px] sm:text-sm text-gray-900">{data.modeOfPayment}</p>
+              }
+            />
+          </div>
 
-              <div className="border-t-2 border-gray-300 mt-2 pt-3 px-4 sm:px-5 py-2 sm:py-3 flex justify-between items-center gap-3 sm:gap-4">
-                <span className="text-[13px] sm:text-sm font-bold text-gray-900 flex-1">
-                  Total Paid
-                </span>
-                <span className="text-[15px] sm:text-lg font-bold text-green-700 tabular-nums whitespace-nowrap">
-                  {formatCurrency(data.cautionDepositAmount)}
-                </span>
+          {/* Note */}
+          <div className="px-6 sm:px-10 py-5 border-b border-gray-200 bg-gray-50">
+            <p className="text-[11px] sm:text-xs text-gray-500 leading-relaxed">
+              This deposit is refundable at the end of the tenancy, less any lawful deductions for damages or outstanding obligations, in accordance with the terms of the tenancy agreement.
+            </p>
+          </div>
+
+          {/* Signature section */}
+          <div className="px-6 sm:px-10 py-8 sm:py-10">
+            <div className="flex flex-col sm:flex-row sm:justify-between gap-10 sm:gap-16">
+              <div className="flex-1">
+                <div className="border-b border-gray-400 mb-2 h-8" />
+                <p className="text-[10px] sm:text-[11px] text-gray-500 uppercase tracking-wide">Authorized Signature</p>
+              </div>
+              <div className="flex-1">
+                <div className="border-b border-gray-400 mb-2 h-8" />
+                <p className="text-[10px] sm:text-[11px] text-gray-500 uppercase tracking-wide">Date</p>
               </div>
             </div>
           </div>
 
           {/* Footer */}
-          <div className="mt-12 sm:mt-16 md:mt-20 pt-8 sm:pt-10 border-t border-gray-200">
-            <p className="text-[11px] sm:text-xs text-gray-500 leading-relaxed mb-10 sm:mb-12">
-              This receipt confirms the payment of a caution deposit for the property and lease period stated above. The deposit is held in trust and will be refunded at the end of the tenancy, less any deductions for damages or outstanding obligations as permitted by the tenancy agreement.
-            </p>
-
-            <div className="text-center space-y-1">
-              <p className="text-[10px] sm:text-[11px] text-gray-500">
-                {data.landlordPhone}
-              </p>
-              <p className="text-[10px] sm:text-[11px] text-gray-500">
-                {data.landlordEmail}
-              </p>
-              <p className="text-[10px] sm:text-[11px] text-gray-500">
-                {data.landlordAddress}
-              </p>
-            </div>
+          <div className="border-t border-gray-200 px-6 sm:px-10 py-4 flex items-center justify-between">
+            <p className="text-[10px] sm:text-[11px] text-gray-400">Received with thanks.</p>
+            <Image
+              alt="Lizt"
+              src="/designs/receipt/lizt.png"
+              width={60}
+              height={20}
+              className="h-[22px] w-auto opacity-60"
+            />
           </div>
 
         </div>
