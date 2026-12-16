@@ -70,10 +70,10 @@ function amountToWords(amount: number): string {
 function Row({ label, value, valueClass }: { label: string; value: React.ReactNode; valueClass?: string }) {
   return (
     <div className="flex gap-0 border-b border-gray-200 last:border-b-0">
-      <div className="w-[38%] sm:w-[32%] shrink-0 py-3 sm:py-3.5 px-4 sm:px-6 bg-gray-50 border-r border-gray-200">
-        <span className="text-[11px] sm:text-xs text-gray-500 font-medium uppercase tracking-wide">{label}</span>
+      <div className="w-[36%] shrink-0 py-3 px-5 bg-gray-50 border-r border-gray-200">
+        <span className="text-[10px] text-gray-500 font-medium uppercase tracking-wide leading-snug">{label}</span>
       </div>
-      <div className={`flex-1 py-3 sm:py-3.5 px-4 sm:px-6 ${valueClass ?? ""}`}>
+      <div className={`flex-1 py-3 px-5 ${valueClass ?? ""}`}>
         {value}
       </div>
     </div>
@@ -94,35 +94,35 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
       </div>
 
       <div className="flex justify-center px-4 pb-10 sm:pb-14">
-        <div className="bg-white w-full max-w-[720px] shadow-sm border border-gray-200">
+        <div className="bg-white w-full max-w-[460px] shadow-sm border border-gray-200">
 
           {/* Letterhead */}
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-5 px-6 sm:px-10 pt-8 sm:pt-10 pb-6 border-b border-gray-200">
+          <div className="px-7 pt-8 pb-6 border-b border-gray-200">
             <Image
               alt="Property Kraft"
               src="/designs/receipt/property-kraft.png"
-              width={140}
-              height={48}
-              className="h-[44px] w-auto"
+              width={130}
+              height={44}
+              className="h-[40px] w-auto mb-4"
             />
-            <div className="text-left sm:text-right space-y-0.5">
-              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordName}</p>
-              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordAddress}</p>
-              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordPhone}</p>
-              <p className="text-[11px] sm:text-xs text-gray-500">{data.landlordEmail}</p>
+            <div className="space-y-0.5">
+              <p className="text-[11px] text-gray-500">{data.landlordName}</p>
+              <p className="text-[11px] text-gray-500">{data.landlordAddress}</p>
+              <p className="text-[11px] text-gray-500">{data.landlordPhone}</p>
+              <p className="text-[11px] text-gray-500">{data.landlordEmail}</p>
             </div>
           </div>
 
           {/* Receipt title band */}
-          <div className="bg-gray-900 px-6 sm:px-10 py-4 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5">
-            <h1 className="text-sm sm:text-base font-bold text-white tracking-widest uppercase">
+          <div className="bg-gray-900 px-7 py-4">
+            <h1 className="text-sm font-bold text-white tracking-widest uppercase mb-2">
               Official Receipt
             </h1>
-            <div className="text-left sm:text-right space-y-0.5">
-              <p className="text-[10px] sm:text-[11px] text-gray-300">
+            <div className="space-y-0.5">
+              <p className="text-[10px] text-gray-300">
                 Receipt No: <span className="text-white font-medium">{data.receiptId}</span>
               </p>
-              <p className="text-[10px] sm:text-[11px] text-gray-300">
+              <p className="text-[10px] text-gray-300">
                 Date: <span className="text-white font-medium">{data.paymentDate}</span>
               </p>
             </div>
@@ -134,8 +134,8 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
               label="Received from"
               value={
                 <div>
-                  <p className="text-[13px] sm:text-sm font-semibold text-gray-900">{data.tenantName}</p>
-                  <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5">{data.tenantPhone}</p>
+                  <p className="text-[13px] font-semibold text-gray-900">{data.tenantName}</p>
+                  <p className="text-[11px] text-gray-500 mt-0.5">{data.tenantPhone}</p>
                 </div>
               }
             />
@@ -143,10 +143,10 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
               label="The sum of"
               value={
                 <div>
-                  <p className="text-lg sm:text-xl font-bold text-gray-900 tabular-nums">
+                  <p className="text-base font-bold text-gray-900 tabular-nums">
                     {formatCurrency(data.cautionDepositAmount)}
                   </p>
-                  <p className="text-[11px] sm:text-xs text-gray-500 mt-1 italic leading-relaxed">
+                  <p className="text-[11px] text-gray-500 mt-1 italic leading-relaxed">
                     ({amountToWords(data.cautionDepositAmount)})
                   </p>
                 </div>
@@ -156,10 +156,10 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
               label="Being payment for"
               value={
                 <div>
-                  <p className="text-[13px] sm:text-sm font-medium text-gray-900">
+                  <p className="text-[13px] font-medium text-gray-900">
                     Caution Deposit
                   </p>
-                  <p className="text-[11px] sm:text-xs text-gray-500 mt-0.5 leading-relaxed">
+                  <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">
                     {data.propertyName}, {data.propertyAddress}
                   </p>
                 </div>
@@ -168,20 +168,20 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
             <Row
               label="Mode of payment"
               value={
-                <p className="text-[13px] sm:text-sm text-gray-900">{data.modeOfPayment}</p>
+                <p className="text-[13px] text-gray-900">{data.modeOfPayment}</p>
               }
             />
           </div>
 
           {/* Note */}
-          <div className="px-6 sm:px-10 py-5 border-b border-gray-200 bg-gray-50">
-            <p className="text-[11px] sm:text-xs text-gray-500 leading-relaxed">
+          <div className="px-7 py-5 border-b border-gray-200 bg-gray-50">
+            <p className="text-[11px] text-gray-500 leading-relaxed">
               This deposit is refundable at the end of the tenancy, less any lawful deductions for damages or outstanding obligations, in accordance with the terms of the tenancy agreement.
             </p>
           </div>
 
           {/* Footer */}
-          <div className="border-t border-gray-200 px-6 sm:px-10 py-4 flex items-center justify-between">
+          <div className="border-t border-gray-200 px-7 py-4 flex items-center justify-between">
             <p className="text-[10px] sm:text-[11px] text-gray-400">Received with thanks.</p>
             <Image
               alt="Lizt"
