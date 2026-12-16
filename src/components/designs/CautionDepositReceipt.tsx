@@ -109,15 +109,9 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
             <h1 className="text-lg font-bold text-gray-900 tracking-tight mb-4">
               Official Receipt
             </h1>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Receipt No.</p>
-                <p className="text-sm text-gray-900 font-medium">{data.receiptId}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Date</p>
-                <p className="text-sm text-gray-900 font-medium">{data.paymentDate}</p>
-              </div>
+            <div>
+              <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Date</p>
+              <p className="text-sm text-gray-900 font-medium">{data.paymentDate}</p>
             </div>
           </div>
 
@@ -126,7 +120,7 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
           {/* Body fields */}
           <div className="px-10 py-8 space-y-7">
 
-            <Field label="Received from">
+            <Field label="Issued to">
               <p className="text-sm font-semibold text-gray-900">{data.tenantName}</p>
               <p className="text-xs text-gray-500 mt-0.5">{data.tenantPhone}</p>
             </Field>
@@ -145,10 +139,6 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
               <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
                 {data.propertyName},<br />{data.propertyAddress}
               </p>
-            </Field>
-
-            <Field label="Mode of payment">
-              <p className="text-sm text-gray-900">{data.modeOfPayment}</p>
             </Field>
 
           </div>
