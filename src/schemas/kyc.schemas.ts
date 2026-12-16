@@ -355,6 +355,18 @@ export const kycFormSchema = z
     // Pending KYC metadata (for property filtering)
     pending_kyc_id: z.string().optional(),
     available_property_ids: z.string().optional(), // Comma-separated list of property IDs
+
+    // Co-tenants (UI-only, frontend mock)
+    co_tenants_choice: z.enum(["none", "yes"]).optional(),
+    co_tenants: z.array(z.object({
+      id: z.string(),
+      name: z.string(),
+      whatsapp: z.string(),
+      relationship: z.string(),
+      receives_payments: z.boolean(),
+      receives_maintenance: z.boolean(),
+    })).optional(),
+    rent_responsibility: z.string().optional(),
   })
   .refine(
     (data) => {
@@ -590,3 +602,12 @@ type BackendSpecificFields = {
 
 // Combine and make all fields optional (server may not return all fields)
 export type ExistingKYCData = Partial<BackendKYCFields & BackendSpecificFields>;
+
+export interface CoTenantFormEntry {
+  id: string;
+  name: string;
+  whatsapp: string;
+  relationship: string;
+  receives_payments: boolean;
+  receives_maintenance: boolean;
+}

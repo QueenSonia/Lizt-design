@@ -70,6 +70,9 @@ export interface Tenancy {
   refundMarkedSent?: boolean;
   refundMarkedSentDate?: string;
   noRefundReason?: string;
+  coTenants?: CoTenant[];
+  rentResponsibility?: RentResponsibility;
+  history?: TenancyHistoryEntry[];
 }
 
 interface TenancyFee {
@@ -112,6 +115,23 @@ interface WhatsAppMsg {
   timestamp: string;
 }
 
+// MOCK: backend stores this
+export interface CoTenant {
+  id: string;
+  name: string;
+  whatsappNumber: string;
+  relationship: "Spouse or partner" | "Family member" | "Friend or flatmate" | "Other";
+  receives: { payments: boolean; maintenance: boolean };
+}
+
+export interface TenancyHistoryEntry {
+  id: string;
+  date: string;
+  text: string;
+  staffName: string;
+}
+
+export type RentResponsibility = "lead" | "joint" | string;
 
 interface Invoice {
   id: string;
@@ -559,6 +579,166 @@ export const MOCK_TENANCIES: Tenancy[] = [
     invoices: [
       { id: "inv-m11-1", ref: "INV-2025-M11", date: "2025-10-31", amount: 700000, status: "paid", description: "Annual Rent - Oct 2025 to Oct 2026" },
     ],
+  },
+  // MOCK: backend stores this
+  {
+    id: "tn-co01",
+    tenantName: "Ifeanyi Obi",
+    tenantPhone: "+234 802 100 0001",
+    propertyName: "Flat 3B, Surulere",
+    propertyAddress: "14 Ojuelegba Rd, Surulere",
+    landlordName: "Lizt",
+    tenancyType: "Residential",
+    startDate: "2026-01-01",
+    endDate: "2027-01-01",
+    rentAmount: 850000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "active",
+    tenantId: "kyc-co01",
+    propertyId: "prop-co01",
+    renewalStatus: "active",
+    paymentHistory: [],
+    documents: [],
+    whatsappHistory: [],
+    invoices: [],
+    coTenants: [],
+    rentResponsibility: "lead",
+  },
+  {
+    id: "tn-co02",
+    tenantName: "Amaka Eze",
+    tenantPhone: "+234 802 100 0002",
+    propertyName: "2 Bedroom, Victoria Island",
+    propertyAddress: "5 Adeola Odeku St, VI",
+    landlordName: "Lizt",
+    tenancyType: "Residential",
+    startDate: "2026-02-01",
+    endDate: "2027-02-01",
+    rentAmount: 1500000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "active",
+    tenantId: "kyc-co02",
+    propertyId: "prop-co02",
+    renewalStatus: "active",
+    paymentHistory: [],
+    documents: [],
+    whatsappHistory: [],
+    invoices: [],
+    coTenants: [
+      { id: "ct-02a", name: "Kemi Eze", whatsappNumber: "+234 803 200 0002", relationship: "Spouse or partner", receives: { payments: true, maintenance: false } },
+    ],
+    rentResponsibility: "lead",
+    history: [{ id: "h-co02a", date: "2026-02-10", text: "Co-tenants updated: Kemi Eze added for payments only. Rent responsibility: Lead tenant only.", staffName: "Admin" }],
+  },
+  {
+    id: "tn-co03",
+    tenantName: "Dare Adewale",
+    tenantPhone: "+234 802 100 0003",
+    propertyName: "Studio Apt, Yaba",
+    propertyAddress: "7 Herbert Macaulay Way, Yaba",
+    landlordName: "Lizt",
+    tenancyType: "Residential",
+    startDate: "2026-03-01",
+    endDate: "2027-03-01",
+    rentAmount: 500000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "active",
+    tenantId: "kyc-co03",
+    propertyId: "prop-co03",
+    renewalStatus: "active",
+    paymentHistory: [],
+    documents: [],
+    whatsappHistory: [],
+    invoices: [],
+    coTenants: [
+      { id: "ct-03a", name: "Tobi Adewale", whatsappNumber: "+234 803 300 0003", relationship: "Family member", receives: { payments: false, maintenance: true } },
+    ],
+    rentResponsibility: "lead",
+    history: [{ id: "h-co03a", date: "2026-03-05", text: "Co-tenants updated: Tobi Adewale added for maintenance only.", staffName: "Admin" }],
+  },
+  {
+    id: "tn-co04",
+    tenantName: "Ngozi Okonkwo",
+    tenantPhone: "+234 802 100 0004",
+    propertyName: "3 Bedroom, Lekki Phase 1",
+    propertyAddress: "22 Admiralty Way, Lekki",
+    landlordName: "Lizt",
+    tenancyType: "Residential",
+    startDate: "2026-04-01",
+    endDate: "2027-04-01",
+    rentAmount: 2000000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "active",
+    tenantId: "kyc-co04",
+    propertyId: "prop-co04",
+    renewalStatus: "active",
+    paymentHistory: [],
+    documents: [],
+    whatsappHistory: [],
+    invoices: [],
+    coTenants: [
+      { id: "ct-04a", name: "Chuka Okonkwo", whatsappNumber: "+234 803 400 0004", relationship: "Spouse or partner", receives: { payments: true, maintenance: true } },
+      { id: "ct-04b", name: "Ada Okonkwo", whatsappNumber: "+234 803 400 0005", relationship: "Family member", receives: { payments: true, maintenance: false } },
+    ],
+    rentResponsibility: "joint",
+    history: [{ id: "h-co04a", date: "2026-04-10", text: "Co-tenants updated: Chuka Okonkwo added for payments and maintenance. Ada Okonkwo added for payments only. Rent responsibility changed to joint.", staffName: "Admin" }],
+  },
+  {
+    id: "tn-co05",
+    tenantName: "Funmi Afolabi",
+    tenantPhone: "+234 802 100 0005",
+    propertyName: "4 Bedroom, Ikoyi",
+    propertyAddress: "9 Glover Rd, Ikoyi",
+    landlordName: "Lizt",
+    tenancyType: "Residential",
+    startDate: "2026-05-01",
+    endDate: "2027-05-01",
+    rentAmount: 3500000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "active",
+    tenantId: "kyc-co05",
+    propertyId: "prop-co05",
+    renewalStatus: "active",
+    paymentHistory: [],
+    documents: [],
+    whatsappHistory: [],
+    invoices: [],
+    coTenants: [
+      { id: "ct-05a", name: "Bola Afolabi", whatsappNumber: "+234 803 500 0005", relationship: "Spouse or partner", receives: { payments: true, maintenance: true } },
+      { id: "ct-05b", name: "Temi Afolabi", whatsappNumber: "+234 803 500 0006", relationship: "Family member", receives: { payments: false, maintenance: true } },
+      { id: "ct-05c", name: "Remi Johnson", whatsappNumber: "+234 803 500 0007", relationship: "Friend or flatmate", receives: { payments: true, maintenance: false } },
+    ],
+    rentResponsibility: "ct-05b",
+    history: [{ id: "h-co05a", date: "2026-05-12", text: "Co-tenants updated: Bola Afolabi, Temi Afolabi, Remi Johnson added. Rent responsibility: Temi Afolabi.", staffName: "Admin" }],
+  },
+  {
+    id: "tn-co06",
+    tenantName: "Ola Bankole",
+    tenantPhone: "+234 802 100 0006",
+    propertyName: "1 Bedroom, Ikeja GRA",
+    propertyAddress: "3 Isaac John St, Ikeja GRA",
+    landlordName: "Lizt",
+    tenancyType: "Residential",
+    startDate: "2026-06-01",
+    endDate: "2027-06-01",
+    rentAmount: 700000,
+    rentFrequency: "year",
+    outstandingBalance: 0,
+    status: "active",
+    tenantId: "kyc-co06",
+    propertyId: "prop-co06",
+    renewalStatus: "active",
+    paymentHistory: [],
+    documents: [],
+    whatsappHistory: [],
+    invoices: [],
+    coTenants: [],
+    rentResponsibility: "lead",
   },
   ...generateMockTenancies(),
 ];
@@ -1146,7 +1326,13 @@ function TenancyListScreen({
       if (isInMoveOutPipeline(t)) return false;
       if (holdoverOnly && !isTenancyHoldover(t)) return false;
       const q = search.toLowerCase();
-      if (q && !t.tenantName.toLowerCase().includes(q) && !t.propertyName.toLowerCase().includes(q)) return false;
+      if (q) {
+        const inLead = t.tenantName.toLowerCase().includes(q) || t.propertyName.toLowerCase().includes(q) || t.tenantPhone.toLowerCase().includes(q);
+        const inCoTenants = (t.coTenants ?? []).some(
+          ct => ct.name.toLowerCase().includes(q) || ct.whatsappNumber.includes(q)
+        );
+        if (!inLead && !inCoTenants) return false;
+      }
       if (filters.outstanding === "has" && t.outstandingBalance <= 0) return false;
       if (filters.outstanding === "none" && t.outstandingBalance > 0) return false;
       if (filters.rentRange === "under1m" && t.rentAmount >= 1_000_000) return false;
@@ -1787,6 +1973,11 @@ function TenancyListScreen({
                               </span>
                             )}
                           </div>
+                          {(t.coTenants ?? []).length > 0 && (
+                            <span className="text-xs text-gray-400 mt-0.5 block">
+                              +{t.coTenants!.length} co-tenant{t.coTenants!.length > 1 ? "s" : ""}
+                            </span>
+                          )}
                         </td>
                       )}
                       {columnVisibility.property && (
@@ -1844,6 +2035,9 @@ function TenancyListScreen({
                           </span>
                         )}
                       </div>
+                      {(t.coTenants ?? []).length > 0 && (
+                        <span className="text-xs text-gray-400">+{t.coTenants!.length} co-tenant{t.coTenants!.length > 1 ? "s" : ""}</span>
+                      )}
                       <p className="text-xs text-gray-500 mt-0.5">{t.propertyName}</p>
                       <p className="text-xs text-gray-400 mt-0.5">{t.landlordName}</p>
                     </div>
@@ -1990,6 +2184,15 @@ function TenancyDetailScreen({
   const refundStepRef = useRef<HTMLDivElement>(null);
   const [showSendRefundModal, setShowSendRefundModal] = useState(false);
 
+  const [showCoTenantsDialog, setShowCoTenantsDialog] = useState(false);
+  const [localCoTenants, setLocalCoTenants] = useState<CoTenant[]>(tenancy.coTenants ?? []);
+  const [localRentResponsibility, setLocalRentResponsibility] = useState<RentResponsibility>(tenancy.rentResponsibility ?? "lead");
+
+  const [dialogCoTenants, setDialogCoTenants] = useState<CoTenant[]>([]);
+  const [dialogRentResp, setDialogRentResp] = useState<RentResponsibility>("lead");
+  const [dialogErrors, setDialogErrors] = useState<Record<string, string>>({});
+  const [responsibilityResetWarning, setResponsibilityResetWarning] = useState(false);
+
   function updateProgress(partial: Partial<MoveOutProgress>) {
     const next = { ...progress, ...partial };
     setProgress(next);
@@ -2020,6 +2223,20 @@ function TenancyDetailScreen({
       setProgress(existing);
     }
   }, [tenancy.id]);
+
+  function receivesLabel(ct: CoTenant): string {
+    if (ct.receives.payments && ct.receives.maintenance) return "Payments and maintenance";
+    if (ct.receives.payments) return "Payments";
+    if (ct.receives.maintenance) return "Maintenance";
+    return "";
+  }
+
+  function rentResponsibilityLabel(resp: RentResponsibility, coTenants: CoTenant[]): string {
+    if (resp === "lead") return "Lead tenant only";
+    if (resp === "joint") return "Joint";
+    const ct = coTenants.find(c => c.id === resp);
+    return ct ? ct.name : "Lead tenant only";
+  }
 
   // Computed values
   const causesCautionDeposit = (tenancy.fees ?? []).find((f) => f.refundable);
@@ -2266,6 +2483,98 @@ function TenancyDetailScreen({
                 <p className="text-xs text-gray-400 mt-1">One-time · Due: {fmtDate(tenancy.endDate)}</p>
               </div>
             </div>
+
+            {/* Co-tenants card */}
+            {!inMoveOutPipeline && (
+              <div className="mb-8 pt-6 border-t border-gray-100">
+                <div className="flex items-center justify-between mb-4">
+                  <p className="text-sm font-semibold text-gray-900">Co-tenants</p>
+                  {!readOnly && (
+                    <button
+                      onClick={() => {
+                        setDialogCoTenants(localCoTenants.map(ct => ({ ...ct, receives: { ...ct.receives } })));
+                        setDialogRentResp(localRentResponsibility);
+                        setDialogErrors({});
+                        setResponsibilityResetWarning(false);
+                        setShowCoTenantsDialog(true);
+                      }}
+                      className="text-xs font-medium border border-gray-200 text-gray-600 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+
+                {localCoTenants.length === 0 ? (
+                  <div className="flex items-center justify-between">
+                    <p className="text-sm text-gray-400">No co-tenants on this tenancy</p>
+                    {!readOnly && (
+                      <button
+                        onClick={() => {
+                          setDialogCoTenants([]);
+                          setDialogRentResp("lead");
+                          setDialogErrors({});
+                          setResponsibilityResetWarning(false);
+                          setShowCoTenantsDialog(true);
+                        }}
+                        className="text-xs font-medium border border-gray-200 text-gray-600 rounded-lg px-3 py-1.5 hover:bg-gray-50 transition-colors"
+                      >
+                        Add co-tenant
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="flex items-start gap-3 py-2">
+                      <div className="flex-1 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="text-sm font-medium text-gray-900">{tenancy.tenantName}</span>
+                          <span className="text-xs bg-gray-100 text-gray-500 px-2 py-0.5 rounded-full">Lead tenant</span>
+                        </div>
+                        <p className="text-xs text-gray-400 mt-0.5">{tenancy.tenantPhone}</p>
+                      </div>
+                    </div>
+
+                    {localCoTenants.map((ct) => (
+                      <div key={ct.id} className="flex items-start gap-3 py-2 border-t border-gray-50">
+                        <div className="flex-1 min-w-0">
+                          <p className="text-sm font-medium text-gray-900">{ct.name}</p>
+                          <p className="text-xs text-gray-400 mt-0.5">{ct.relationship} · {ct.whatsappNumber}</p>
+                          <p className="text-xs text-gray-400 mt-0.5">{receivesLabel(ct)}</p>
+                        </div>
+                      </div>
+                    ))}
+
+                    <div className="pt-2 border-t border-gray-100">
+                      <p className="text-xs text-gray-400">
+                        Rent responsibility: {rentResponsibilityLabel(localRentResponsibility, localCoTenants)}
+                      </p>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* History */}
+            {(tenancy.history ?? []).length > 0 && (
+              <div className="pt-6 border-t border-gray-100">
+                <p className="text-sm font-semibold text-gray-900 mb-3">History</p>
+                <div className="space-y-3">
+                  {(tenancy.history ?? []).map((entry) => (
+                    <div key={entry.id} className="flex gap-3">
+                      <div className="flex flex-col items-center">
+                        <div className="w-1.5 h-1.5 rounded-full bg-gray-300 mt-1.5 shrink-0" />
+                        <div className="w-px flex-1 bg-gray-100 mt-1" />
+                      </div>
+                      <div className="pb-3">
+                        <p className="text-xs text-gray-400">{fmtDate(entry.date)} · {entry.staffName}</p>
+                        <p className="text-sm text-gray-700 mt-0.5">{entry.text}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
 
             {/* Move-out Process section */}
             {inMoveOutPipeline && (
@@ -2944,6 +3253,207 @@ function TenancyDetailScreen({
         currentPaymentFrequency={effectivePaymentFrequency}
         currentExpiryDate={tenancy.endDate}
       />
+
+      {/* Edit Co-tenants Dialog */}
+      <Dialog open={showCoTenantsDialog} onOpenChange={(o) => { if (!o) setShowCoTenantsDialog(false); }}>
+        <DialogContent className="max-w-lg bg-white rounded-xl border border-gray-200 max-h-[90vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-gray-900">Edit co-tenants</DialogTitle>
+          </DialogHeader>
+
+          <div className="mt-4 space-y-5">
+            {dialogCoTenants.map((ct, idx) => (
+              <div key={ct.id} className="border border-gray-200 rounded-xl p-4 space-y-3">
+                <div className="flex items-center justify-between">
+                  <p className="text-sm font-medium text-gray-700">Co-tenant {idx + 1}</p>
+                  <button
+                    onClick={() => {
+                      const next = dialogCoTenants.filter((_, i) => i !== idx);
+                      if (dialogRentResp === ct.id) {
+                        setDialogRentResp("lead");
+                        setResponsibilityResetWarning(true);
+                      }
+                      setDialogCoTenants(next);
+                    }}
+                    className="text-xs text-red-500 hover:text-red-700 transition-colors"
+                  >
+                    Remove
+                  </button>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Full name <span className="text-red-500">*</span></label>
+                  <input
+                    value={ct.name}
+                    onChange={(e) => {
+                      const next = [...dialogCoTenants];
+                      next[idx] = { ...next[idx], name: e.target.value };
+                      setDialogCoTenants(next);
+                    }}
+                    placeholder="Full name"
+                    className={`w-full h-10 px-3 text-sm border rounded-lg focus:outline-none focus:border-[#FF5000] ${dialogErrors[`name_${idx}`] ? "border-red-400" : "border-gray-200"}`}
+                  />
+                  {dialogErrors[`name_${idx}`] && <p className="text-xs text-red-500 mt-1">{dialogErrors[`name_${idx}`]}</p>}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">WhatsApp number <span className="text-red-500">*</span></label>
+                  {(tenancy.coTenants ?? []).some(existing => existing.id === ct.id) ? (
+                    <div>
+                      <p className="text-sm text-gray-700 py-2">{ct.whatsappNumber}</p>
+                      <p className="text-xs text-gray-400">To change the number, remove this co-tenant and add them again.</p>
+                    </div>
+                  ) : (
+                    <>
+                      <input
+                        value={ct.whatsappNumber}
+                        onChange={(e) => {
+                          const next = [...dialogCoTenants];
+                          next[idx] = { ...next[idx], whatsappNumber: e.target.value };
+                          setDialogCoTenants(next);
+                        }}
+                        placeholder="e.g. +234 802 000 0000"
+                        className={`w-full h-10 px-3 text-sm border rounded-lg focus:outline-none focus:border-[#FF5000] ${dialogErrors[`phone_${idx}`] ? "border-red-400" : "border-gray-200"}`}
+                      />
+                      {dialogErrors[`phone_${idx}`] && <p className="text-xs text-red-500 mt-1">{dialogErrors[`phone_${idx}`]}</p>}
+                      <p className="text-xs text-gray-400 mt-1">They will get a WhatsApp message telling them they were added.</p>
+                    </>
+                  )}
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-1">Relationship <span className="text-red-500">*</span></label>
+                  <select
+                    value={ct.relationship}
+                    onChange={(e) => {
+                      const next = [...dialogCoTenants];
+                      next[idx] = { ...next[idx], relationship: e.target.value as CoTenant["relationship"] };
+                      setDialogCoTenants(next);
+                    }}
+                    className="w-full h-10 px-3 text-sm border border-gray-200 rounded-lg focus:outline-none focus:border-[#FF5000] bg-white"
+                  >
+                    <option value="">Select relationship</option>
+                    <option value="Spouse or partner">Spouse or partner</option>
+                    <option value="Family member">Family member</option>
+                    <option value="Friend or flatmate">Friend or flatmate</option>
+                    <option value="Other">Other</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-medium text-gray-600 mb-2">What should they receive on WhatsApp?</label>
+                  <div className="space-y-2">
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={ct.receives.payments}
+                        onChange={(e) => {
+                          const next = [...dialogCoTenants];
+                          next[idx] = { ...next[idx], receives: { ...next[idx].receives, payments: e.target.checked } };
+                          setDialogCoTenants(next);
+                        }}
+                        className="w-4 h-4 accent-[#FF5000]"
+                      />
+                      <span className="text-sm text-gray-700">Payment messages (rent reminders, invoices and receipts)</span>
+                    </label>
+                    <label className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={ct.receives.maintenance}
+                        onChange={(e) => {
+                          const next = [...dialogCoTenants];
+                          next[idx] = { ...next[idx], receives: { ...next[idx].receives, maintenance: e.target.checked } };
+                          setDialogCoTenants(next);
+                        }}
+                        className="w-4 h-4 accent-[#FF5000]"
+                      />
+                      <span className="text-sm text-gray-700">Maintenance messages (repair updates and confirmations)</span>
+                    </label>
+                  </div>
+                  {dialogErrors[`receives_${idx}`] && (
+                    <p className="text-xs text-red-500 mt-1">{dialogErrors[`receives_${idx}`]}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+
+            {dialogCoTenants.length < 3 ? (
+              <button
+                onClick={() => {
+                  setDialogCoTenants([
+                    ...dialogCoTenants,
+                    {
+                      id: `ct-new-${Date.now()}`,
+                      name: "",
+                      whatsappNumber: "",
+                      relationship: "Friend or flatmate",
+                      receives: { payments: true, maintenance: true },
+                    },
+                  ]);
+                }}
+                className="text-sm font-medium text-[#FF5000] hover:text-[#E64500] transition-colors"
+              >
+                + Add co-tenant
+              </button>
+            ) : (
+              <p className="text-xs text-gray-400 cursor-default" title="Maximum of 3 co-tenants">Maximum of 3 co-tenants reached</p>
+            )}
+
+            {dialogCoTenants.length > 0 && (
+              <div className="pt-4 border-t border-gray-100">
+                <label className="block text-xs font-medium text-gray-600 mb-2">Who is responsible for paying the rent?</label>
+                <div className="space-y-2">
+                  {[
+                    { value: "lead", label: "Just the lead tenant" },
+                    ...dialogCoTenants.filter(ct => ct.name.trim()).map(ct => ({ value: ct.id, label: ct.name })),
+                    { value: "joint", label: "Everyone together (joint)" },
+                  ].map((opt) => (
+                    <label key={opt.value} className="flex items-center gap-2 cursor-pointer">
+                      <input
+                        type="radio"
+                        name="dialogRentResp"
+                        value={opt.value}
+                        checked={dialogRentResp === opt.value}
+                        onChange={() => { setDialogRentResp(opt.value); setResponsibilityResetWarning(false); }}
+                        className="w-4 h-4 accent-[#FF5000]"
+                      />
+                      <span className="text-sm text-gray-700">{opt.label}</span>
+                    </label>
+                  ))}
+                </div>
+                {responsibilityResetWarning && (
+                  <p className="text-xs text-gray-400 mt-2">The previously responsible co-tenant was removed. Responsibility has been reset to the lead tenant.</p>
+                )}
+              </div>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 mt-6">
+            <Button variant="outline" onClick={() => setShowCoTenantsDialog(false)} className="border-gray-200 text-gray-600">Cancel</Button>
+            <Button
+              onClick={() => {
+                const errors: Record<string, string> = {};
+                dialogCoTenants.forEach((ct, idx) => {
+                  if (!ct.name.trim()) errors[`name_${idx}`] = "Full name is required";
+                  if (!ct.whatsappNumber.trim()) errors[`phone_${idx}`] = "WhatsApp number is required";
+                  if (!ct.receives.payments && !ct.receives.maintenance) errors[`receives_${idx}`] = "Choose at least one";
+                });
+                if (Object.keys(errors).length > 0) {
+                  setDialogErrors(errors);
+                  return;
+                }
+                setLocalCoTenants(dialogCoTenants);
+                setLocalRentResponsibility(dialogRentResp);
+                setShowCoTenantsDialog(false);
+                toast.success("Co-tenants saved.");
+              }}
+              className="bg-[#FF5000] hover:bg-[#E64500] text-white border-0"
+            >
+              Save changes
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
 
       {/* Deactivate Renewal Dialog */}
       <Dialog open={showDeactivateRenewalDialog} onOpenChange={(o) => { if (!o) { setShowDeactivateRenewalDialog(false); setTimeout(() => deactivateRenewalTriggerRef.current?.focus(), 100); } }}>

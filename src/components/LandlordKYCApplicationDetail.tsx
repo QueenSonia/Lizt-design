@@ -1115,6 +1115,44 @@ export function LandlordKYCApplicationDetail({
               );
             })()}
 
+            {/* Co-tenants */}
+            {application.coTenants && application.coTenants.length > 0 && (
+              <div className="bg-white rounded-xl p-4 shadow-sm">
+                <h3 className="text-gray-900 mb-4">Co-tenants</h3>
+                <div className="space-y-3">
+                  {application.coTenants.map((ct, idx) => (
+                    <div key={ct.id} className={idx > 0 ? "pt-3 border-t border-gray-100" : ""}>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
+                        <InfoRow label="Name" value={ct.name} />
+                        <InfoRow label="Relationship" value={ct.relationship} />
+                        <InfoRow label="WhatsApp" value={ct.whatsappNumber} />
+                        <InfoRow
+                          label="Receives"
+                          value={
+                            ct.receives.payments && ct.receives.maintenance
+                              ? "Payments and maintenance"
+                              : ct.receives.payments
+                              ? "Payments"
+                              : "Maintenance"
+                          }
+                        />
+                      </div>
+                    </div>
+                  ))}
+                  <div className="pt-3 border-t border-gray-100">
+                    <p className="text-sm text-gray-500">
+                      Rent responsibility:{" "}
+                      {application.rentResponsibility === "lead" || !application.rentResponsibility
+                        ? "Just the applicant"
+                        : application.rentResponsibility === "joint"
+                        ? "Joint"
+                        : application.rentResponsibility}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             {/* Referral Agent - shown everywhere except from tenant detail */}
             {showTenancyInfo && application.referralAgent && (
               <div className="bg-white rounded-xl p-4 shadow-sm">
