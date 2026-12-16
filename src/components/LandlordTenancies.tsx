@@ -2559,11 +2559,6 @@ function TenancyDetailScreen({
                         <p className="text-sm text-green-700 font-medium">
                           Confirmed moved out on {fmtDate(progress.moveOutDate)}
                         </p>
-                        {!readOnly && (
-                          <button onClick={() => { setMoveOutDateInput(""); updateProgress({ hasMovedOut: null, moveOutDate: "" }); }} className="text-xs text-gray-400 hover:text-gray-600 mt-1 underline underline-offset-2">
-                            Undo
-                          </button>
-                        )}
                       </div>
                     )}
                   </div>
@@ -2592,14 +2587,6 @@ function TenancyDetailScreen({
                         <p className="text-xs text-gray-500 mt-0.5">
                           {progress.accountName} · {progress.bankName} · {progress.accountNumber}
                         </p>
-                        {!readOnly && (
-                          <button
-                            onClick={() => updateProgress({ refundMarkedSent: false, refundDetailsSaved: false })}
-                            className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2 block"
-                          >
-                            Undo
-                          </button>
-                        )}
                       </div>
                     )}
 
@@ -2608,14 +2595,6 @@ function TenancyDetailScreen({
                       <div>
                         <p className="text-sm text-gray-700 font-medium">No refund recorded</p>
                         {progress.noRefundReason && <p className="text-xs text-gray-500 mt-0.5">{progress.noRefundReason}</p>}
-                        {!readOnly && (
-                          <button
-                            onClick={() => updateProgress({ refundDecision: null, refundDetailsSaved: false, noRefundReason: "" })}
-                            className="text-xs text-gray-400 hover:text-gray-600 mt-2 underline underline-offset-2 block"
-                          >
-                            Undo
-                          </button>
-                        )}
                       </div>
                     )}
 
