@@ -2385,6 +2385,18 @@ function TenancyDetailScreen({
                 >
                   <span>{tenancy.propertyName}</span>
                 </button>
+                {!inMoveOutPipeline && localCoTenants.length > 0 && (
+                  <button
+                    onClick={() => setShowCoTenantsModal(true)}
+                    className="flex items-center gap-1 text-gray-900 text-sm underline decoration-[#FF5000] underline-offset-2 hover:decoration-2 transition-all cursor-pointer text-left mt-0.5"
+                  >
+                    <span>
+                      {localCoTenants.length === 1
+                        ? localCoTenants[0].name
+                        : localCoTenants.map(ct => ct.name).join(", ")}
+                    </span>
+                  </button>
+                )}
                 {tenancy.outstandingBalance > 0 && (
                   <div className="mt-2">
                     <p className="text-xs text-gray-400">Outstanding Balance</p>
@@ -2484,33 +2496,6 @@ function TenancyDetailScreen({
                 <p className="text-xs text-gray-400 mt-1">One-time · Due: {fmtDate(tenancy.endDate)}</p>
               </div>
             </div>
-
-            {/* Co-tenants row */}
-            {!inMoveOutPipeline && (
-              <div className="mb-8 pt-6 border-t border-gray-100">
-                <p className="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-2">Co-tenants</p>
-                <button
-                  onClick={() => setShowCoTenantsModal(true)}
-                  className="w-full flex items-center justify-between px-4 py-3 rounded-xl border border-gray-200 bg-white hover:bg-gray-50 hover:border-gray-300 transition-colors text-left"
-                >
-                  <div>
-                    <p className="text-sm font-medium text-gray-900">
-                      {localCoTenants.length === 0
-                        ? "No co-tenants"
-                        : localCoTenants.length === 1
-                        ? `${localCoTenants[0].name}`
-                        : `${localCoTenants[0].name} and ${localCoTenants.length - 1} other${localCoTenants.length - 1 > 1 ? "s" : ""}`}
-                    </p>
-                    <p className="text-xs text-gray-400 mt-0.5">
-                      {localCoTenants.length === 0
-                        ? "Tap to add co-tenants"
-                        : `${localCoTenants.length} co-tenant${localCoTenants.length > 1 ? "s" : ""} · Tap to view details`}
-                    </p>
-                  </div>
-                  <ChevronRight className="w-4 h-4 text-gray-400 shrink-0" />
-                </button>
-              </div>
-            )}
 
             {/* Move-out Process section */}
             {inMoveOutPipeline && (
