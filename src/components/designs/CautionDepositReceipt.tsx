@@ -141,18 +141,6 @@ function CautionDepositReceiptScreen({
                   {data.modeOfPayment}
                 </p>
               </div>
-              <div>
-                <p className="text-[10px] sm:text-[11px] text-gray-500 mb-2">Transaction Reference</p>
-                <p className="text-[13px] sm:text-sm text-gray-900 font-mono">
-                  {data.transactionId}
-                </p>
-              </div>
-              <div>
-                <p className="text-[10px] sm:text-[11px] text-gray-500 mb-2">Lease Period</p>
-                <p className="text-[13px] sm:text-sm text-gray-900">
-                  {data.leaseStartDate} to {data.leaseEndDate}
-                </p>
-              </div>
             </div>
           </div>
 
