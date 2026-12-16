@@ -67,128 +67,112 @@ function amountToWords(amount: number): string {
   return parts.join(", ") + " Naira Only";
 }
 
-function Row({ label, value, valueClass }: { label: string; value: React.ReactNode; valueClass?: string }) {
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
-    <div className="flex gap-0 border-b border-gray-200 last:border-b-0">
-      <div className="w-[36%] shrink-0 py-3 px-5 bg-gray-50 border-r border-gray-200">
-        <span className="text-[10px] text-gray-500 font-medium uppercase tracking-wide leading-snug">{label}</span>
-      </div>
-      <div className={`flex-1 py-3 px-5 ${valueClass ?? ""}`}>
-        {value}
-      </div>
+    <div>
+      <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1.5">{label}</p>
+      {children}
     </div>
   );
 }
 
+function Divider() {
+  return <div className="border-t border-gray-100" />;
+}
+
 function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
   return (
-    <div className="min-h-screen bg-gray-100">
-      <div className="px-6 py-4">
-        <Image
-          alt="Lizt"
-          src="/designs/receipt/lizt.png"
-          width={120}
-          height={40}
-          className="h-[36px] w-auto"
-        />
-      </div>
-
-      <div className="flex justify-center px-4 pb-10 sm:pb-14">
-        <div className="bg-white w-full max-w-[460px] shadow-sm border border-gray-200">
+    <div className="min-h-screen bg-gray-100 py-8 px-4">
+      <div className="flex justify-center">
+        <div className="bg-white w-full max-w-[480px] shadow-sm">
 
           {/* Letterhead */}
-          <div className="px-7 pt-8 pb-6 border-b border-gray-200">
+          <div className="px-10 pt-10 pb-8">
             <Image
               alt="Property Kraft"
               src="/designs/receipt/property-kraft.png"
               width={130}
               height={44}
-              className="h-[40px] w-auto mb-4"
+              className="h-[38px] w-auto mb-5"
             />
             <div className="space-y-0.5">
-              <p className="text-[11px] text-gray-500">{data.landlordName}</p>
-              <p className="text-[11px] text-gray-500">{data.landlordAddress}</p>
-              <p className="text-[11px] text-gray-500">{data.landlordPhone}</p>
-              <p className="text-[11px] text-gray-500">{data.landlordEmail}</p>
+              <p className="text-xs text-gray-500">{data.landlordName}</p>
+              <p className="text-xs text-gray-500">{data.landlordAddress}</p>
+              <p className="text-xs text-gray-500">{data.landlordPhone} · {data.landlordEmail}</p>
             </div>
           </div>
 
-          {/* Receipt title band */}
-          <div className="bg-gray-900 px-7 py-4">
-            <h1 className="text-sm font-bold text-white tracking-widest uppercase mb-2">
+          <Divider />
+
+          {/* Title + meta */}
+          <div className="px-10 py-7">
+            <h1 className="text-lg font-bold text-gray-900 tracking-tight mb-4">
               Official Receipt
             </h1>
-            <div className="space-y-0.5">
-              <p className="text-[10px] text-gray-300">
-                Receipt No: <span className="text-white font-medium">{data.receiptId}</span>
-              </p>
-              <p className="text-[10px] text-gray-300">
-                Date: <span className="text-white font-medium">{data.paymentDate}</span>
-              </p>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Receipt No.</p>
+                <p className="text-sm text-gray-900 font-medium">{data.receiptId}</p>
+              </div>
+              <div className="text-right">
+                <p className="text-[10px] font-semibold uppercase tracking-widest text-gray-400 mb-1">Date</p>
+                <p className="text-sm text-gray-900 font-medium">{data.paymentDate}</p>
+              </div>
             </div>
           </div>
 
-          {/* Receipt body */}
-          <div className="border-b border-gray-200">
-            <Row
-              label="Received from"
-              value={
-                <div>
-                  <p className="text-[13px] font-semibold text-gray-900">{data.tenantName}</p>
-                  <p className="text-[11px] text-gray-500 mt-0.5">{data.tenantPhone}</p>
-                </div>
-              }
-            />
-            <Row
-              label="The sum of"
-              value={
-                <div>
-                  <p className="text-base font-bold text-gray-900 tabular-nums">
-                    {formatCurrency(data.cautionDepositAmount)}
-                  </p>
-                  <p className="text-[11px] text-gray-500 mt-1 italic leading-relaxed">
-                    ({amountToWords(data.cautionDepositAmount)})
-                  </p>
-                </div>
-              }
-            />
-            <Row
-              label="Being payment for"
-              value={
-                <div>
-                  <p className="text-[13px] font-medium text-gray-900">
-                    Caution Deposit
-                  </p>
-                  <p className="text-[11px] text-gray-500 mt-0.5 leading-relaxed">
-                    {data.propertyName}, {data.propertyAddress}
-                  </p>
-                </div>
-              }
-            />
-            <Row
-              label="Mode of payment"
-              value={
-                <p className="text-[13px] text-gray-900">{data.modeOfPayment}</p>
-              }
-            />
+          <Divider />
+
+          {/* Body fields */}
+          <div className="px-10 py-8 space-y-7">
+
+            <Field label="Received from">
+              <p className="text-sm font-semibold text-gray-900">{data.tenantName}</p>
+              <p className="text-xs text-gray-500 mt-0.5">{data.tenantPhone}</p>
+            </Field>
+
+            <Field label="The sum of">
+              <p className="text-2xl font-bold text-gray-900 tabular-nums tracking-tight">
+                {formatCurrency(data.cautionDepositAmount)}
+              </p>
+              <p className="text-xs text-gray-400 mt-1.5 italic leading-relaxed">
+                {amountToWords(data.cautionDepositAmount)}
+              </p>
+            </Field>
+
+            <Field label="Being payment for">
+              <p className="text-sm font-medium text-gray-900">Caution Deposit</p>
+              <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
+                {data.propertyName},<br />{data.propertyAddress}
+              </p>
+            </Field>
+
+            <Field label="Mode of payment">
+              <p className="text-sm text-gray-900">{data.modeOfPayment}</p>
+            </Field>
+
           </div>
 
+          <Divider />
+
           {/* Note */}
-          <div className="px-7 py-5 border-b border-gray-200 bg-gray-50">
-            <p className="text-[11px] text-gray-500 leading-relaxed">
+          <div className="px-10 py-6">
+            <p className="text-xs text-gray-400 leading-relaxed">
               This deposit is refundable at the end of the tenancy, less any lawful deductions for damages or outstanding obligations, in accordance with the terms of the tenancy agreement.
             </p>
           </div>
 
+          <Divider />
+
           {/* Footer */}
-          <div className="border-t border-gray-200 px-7 py-4 flex items-center justify-between">
-            <p className="text-[10px] sm:text-[11px] text-gray-400">Received with thanks.</p>
+          <div className="px-10 py-5 flex items-center justify-between">
+            <p className="text-xs text-gray-400">Received with thanks.</p>
             <Image
               alt="Lizt"
               src="/designs/receipt/lizt.png"
-              width={60}
-              height={20}
-              className="h-[22px] w-auto opacity-60"
+              width={52}
+              height={18}
+              className="h-[18px] w-auto opacity-50"
             />
           </div>
 
