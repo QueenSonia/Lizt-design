@@ -1172,7 +1172,6 @@ function TenancyListScreen({
   const [filterPos, setFilterPos] = useState({ top: 0, left: 0 });
   const [sortCol, setSortCol] = useState<SortColumn>(null);
   const [sortDir, setSortDir] = useState<SortDir>("asc");
-  const [holdoverOnly, setHoldoverOnly] = useState(false);
 
   const [columnVisibility, setColumnVisibility] = useState<Record<ColumnId, boolean>>(ALL_COLUMNS_VISIBLE);
   const [columnsLoaded, setColumnsLoaded] = useState(false);
@@ -1324,7 +1323,6 @@ function TenancyListScreen({
   const sorted = useMemo(() => {
     const base = MOCK_TENANCIES.filter((t) => {
       if (isInMoveOutPipeline(t)) return false;
-      if (holdoverOnly && !isTenancyHoldover(t)) return false;
       const q = search.toLowerCase();
       if (q) {
         const inLead = t.tenantName.toLowerCase().includes(q) || t.propertyName.toLowerCase().includes(q) || t.tenantPhone.toLowerCase().includes(q);
@@ -1355,7 +1353,7 @@ function TenancyListScreen({
       if (sortCol === "daysLeft") diff = daysUntilExpiry(a.endDate) - daysUntilExpiry(b.endDate);
       return sortDir === "asc" ? diff : -diff;
     });
-  }, [search, filters, sortCol, sortDir, holdoverOnly]);
+  }, [search, filters, sortCol, sortDir]);
 
   // Reset to page 1 whenever the result set changes shape (new search, filters, sort, or page
   // size) — navigating between pages of the same result set should NOT trigger this.
@@ -1598,29 +1596,7 @@ function TenancyListScreen({
             )}
           </div>
 
-          {/* ── Holdover filter pills ── */}
-          <div className="flex items-center gap-1 ml-1">
-            <button
-              type="button"
-              onClick={() => setHoldoverOnly(false)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                !holdoverOnly ? "border-[#FF5000] bg-[#FFF3EB] text-[#FF5000]" : "border-gray-200 text-gray-600 hover:border-gray-300 bg-white"
-              }`}
-            >
-              All
-            </button>
-            <button
-              type="button"
-              onClick={() => setHoldoverOnly(true)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition-colors ${
-                holdoverOnly ? "border-[#FF5000] bg-[#FFF3EB] text-[#FF5000]" : "border-gray-200 text-gray-600 hover:border-gray-300 bg-white"
-              }`}
-            >
-              Holdover
-            </button>
-          </div>
-
-          {/* ── Late payments toolbar chip ── */}
+{/* ── Late payments toolbar chip ── */}
           {!readOnly && LATE_PAYMENTS_SUMMARY.count > 0 && (
             <button
               onClick={() => router.push(`/${userRole}/late-payments`)}
