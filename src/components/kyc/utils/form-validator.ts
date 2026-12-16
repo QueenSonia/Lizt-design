@@ -16,14 +16,30 @@ export class FormValidator {
       case 1:
         return this.validatePersonalDetails(formData);
       case 2:
-        return this.validateEmploymentDetails(formData);
+        return this.validateCoTenants(formData);
       case 3:
-        return this.validateTenancyInformation(formData);
+        return this.validateEmploymentDetails(formData);
       case 4:
+        return this.validateTenancyInformation(formData);
+      case 5:
         return this.validateIdentificationDeclaration(formData);
       default:
         return { isValid: false, errors: { general: "Invalid step number" } };
     }
+  }
+
+  static validateCoTenants(data: Partial<FormData>): StepValidation {
+    const anyData = data as any;
+    const choice = anyData.co_tenants_choice ?? "none";
+    if (choice === "none") return { isValid: true, errors: {} };
+    const coTenants = anyData.co_tenants ?? [];
+    const errors: Record<string, string> = {};
+    coTenants.forEach((ct: any, idx: number) => {
+      if (!ct.name?.trim()) errors[`co_tenant_name_${idx}`] = "Full name is required";
+      if (!ct.whatsapp?.trim()) errors[`co_tenant_phone_${idx}`] = "WhatsApp number is required";
+      if (!ct.receives_payments && !ct.receives_maintenance) errors[`co_tenant_receives_${idx}`] = "Choose at least one";
+    });
+    return { isValid: Object.keys(errors).length === 0, errors };
   }
 
   /**

@@ -14,6 +14,7 @@ import { useTouchedFields } from "../hooks/useTouchedFields";
 import {
   StepCard,
   PersonalDetailsStep,
+  CoTenantsStep,
   EmploymentDetailsStep,
   TenancyInformationStep,
   IdentificationDeclarationStep,
@@ -95,6 +96,11 @@ const initialFormData: KYCFormData = {
   id_document_url: "",
   employment_proof_url: "",
   business_proof_url: "",
+
+  // Co-tenants (UI-only)
+  co_tenants_choice: "none" as any,
+  co_tenants: [] as any,
+  rent_responsibility: "lead" as any,
 };
 
 const MultiStepForm: React.FC<MultiStepFormProps> = ({
@@ -113,7 +119,7 @@ const MultiStepForm: React.FC<MultiStepFormProps> = ({
   const isPropertyAddition =
     existingKYCData?.application_type === "property_addition";
   const visibleSteps = isPropertyAddition
-    ? FORM_STEPS.filter((s) => s.number !== 3)
+    ? FORM_STEPS.filter((s) => s.number !== 4)
     : FORM_STEPS;
   const totalVisibleSteps = visibleSteps.length;
 
@@ -733,15 +739,17 @@ const MultiStepForm: React.FC<MultiStepFormProps> = ({
       case 1:
         return <PersonalDetailsStep {...stepProps} />;
       case 2:
-        return <EmploymentDetailsStep {...stepProps} />;
+        return <CoTenantsStep {...stepProps} />;
       case 3:
+        return <EmploymentDetailsStep {...stepProps} />;
+      case 4:
         return (
           <TenancyInformationStep
             {...stepProps}
             properties={vacantProperties}
           />
         );
-      case 4:
+      case 5:
         return (
           <IdentificationDeclarationStep
             {...stepProps}

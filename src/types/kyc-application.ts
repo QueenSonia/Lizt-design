@@ -2,6 +2,14 @@ import { OfferLetterData } from "@/components/OfferLetterDocument";
 
 export type OfferStatus = "pending" | "accepted" | "rejected" | undefined;
 
+export interface KYCCoTenant {
+  id: string;
+  name: string;
+  whatsappNumber: string;
+  relationship: string;
+  receives: { payments: boolean; maintenance: boolean };
+}
+
 export interface IKycApplication {
   id: string;
   propertyId: string;
@@ -125,4 +133,7 @@ export interface IKycApplication {
   // Financial summary (outstanding balance shown on tenant profile)
   outstandingBalance?: number;
   creditBalance?: number;
+
+  coTenants?: KYCCoTenant[];
+  rentResponsibility?: string;
 }

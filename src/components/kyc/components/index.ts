@@ -14,6 +14,7 @@ export { PhoneVerification } from "./PhoneVerification";
 // Step Components
 export {
   PersonalDetailsStep,
+  CoTenantsStep,
   EmploymentDetailsStep,
   TenancyInformationStep,
   IdentificationDeclarationStep,
