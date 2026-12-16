@@ -2385,16 +2385,12 @@ function TenancyDetailScreen({
                 >
                   <span>{tenancy.propertyName}</span>
                 </button>
-                {!inMoveOutPipeline && localCoTenants.length > 0 && (
+                {!inMoveOutPipeline && (
                   <button
                     onClick={() => setShowCoTenantsModal(true)}
                     className="flex items-center gap-1 text-gray-900 text-sm underline decoration-[#FF5000] underline-offset-2 hover:decoration-2 transition-all cursor-pointer text-left mt-0.5"
                   >
-                    <span>
-                      {localCoTenants.length === 1
-                        ? localCoTenants[0].name
-                        : localCoTenants.map(ct => ct.name).join(", ")}
-                    </span>
+                    Co-tenants
                   </button>
                 )}
                 {tenancy.outstandingBalance > 0 && (
