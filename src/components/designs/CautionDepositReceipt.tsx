@@ -156,10 +156,6 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
 
           <Divider />
 
-          {/* Footer */}
-          <div className="px-10 py-5">
-            <p className="text-xs text-gray-400">Received with thanks.</p>
-          </div>
 
         </div>
       </div>
