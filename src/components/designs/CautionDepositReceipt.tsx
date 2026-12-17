@@ -157,15 +157,8 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
           <Divider />
 
           {/* Footer */}
-          <div className="px-10 py-5 flex items-center justify-between">
+          <div className="px-10 py-5">
             <p className="text-xs text-gray-400">Received with thanks.</p>
-            <Image
-              alt="Lizt"
-              src="/designs/receipt/lizt.png"
-              width={52}
-              height={18}
-              className="h-[18px] w-auto opacity-50"
-            />
           </div>
 
         </div>
