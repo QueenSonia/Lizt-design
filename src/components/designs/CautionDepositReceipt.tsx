@@ -13,7 +13,7 @@ interface CautionDepositData {
   landlordPhone: string;
   landlordEmail: string;
   landlordAddress: string;
-  cautionDepositAmount: number;
+  refundAmount: number;
   paymentDate?: string;
   modeOfPayment?: string;
 }
@@ -28,7 +28,7 @@ const MOCK_DATA: CautionDepositData = {
   landlordPhone: "+234 803 456 7890",
   landlordEmail: "hello@propertykraft.com",
   landlordAddress: "21 Ibiyinka Salvador, Lekki",
-  cautionDepositAmount: 1500000,
+  refundAmount: 1500000,
   modeOfPayment: "Bank Transfer",
 };
 
@@ -122,21 +122,21 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
           {/* Body fields */}
           <div className="px-10 py-8 space-y-7">
 
-            <Field label="Issued to">
+            <Field label="Refunded to">
               <p className="text-sm font-semibold text-gray-900">{data.tenantName}</p>
               <p className="text-xs text-gray-500 mt-0.5">{data.tenantPhone}</p>
             </Field>
 
             <Field label="The sum of">
               <p className="text-2xl font-bold text-gray-900 tabular-nums tracking-tight">
-                {formatCurrency(data.cautionDepositAmount)}
+                {formatCurrency(data.refundAmount)}
               </p>
               <p className="text-xs text-gray-400 mt-1.5 italic leading-relaxed">
-                {amountToWords(data.cautionDepositAmount)}
+                {amountToWords(data.refundAmount)}
               </p>
             </Field>
 
-            <Field label="Being payment for">
+            <Field label="Being refund of">
               <p className="text-sm font-medium text-gray-900">Caution Deposit</p>
               <p className="text-xs text-gray-500 mt-0.5 leading-relaxed">
                 {data.propertyName},<br />{data.propertyAddress}
@@ -150,7 +150,7 @@ function CautionDepositReceiptScreen({ data }: { data: CautionDepositData }) {
           {/* Note */}
           <div className="px-10 py-6">
             <p className="text-xs text-gray-400 leading-relaxed">
-              This deposit is refundable at the end of the tenancy, less any lawful deductions for damages or outstanding obligations, in accordance with the terms of the tenancy agreement.
+              This receipt confirms that the caution deposit held for the above property has been refunded in full to the tenant named above.
             </p>
           </div>
 
@@ -178,7 +178,7 @@ export default function CautionDepositReceipt() {
 
   const data: CautionDepositData = {
     ...MOCK_DATA,
-    paymentDate: paymentDate || "16 December 2026",
+    paymentDate: paymentDate || "18 December 2026",
   };
 
   return <CautionDepositReceiptScreen data={data} />;
